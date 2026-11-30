@@ -5,6 +5,7 @@ export interface SteamItem {
   classid: string;
   instanceid: string;
   amount: string;
+  name?: string;
   market_hash_name?: string;
   type?: string;
   name_color?: string;
@@ -109,6 +110,7 @@ export interface AggregatedItem {
 export interface ParsedItem {
   id: string;
   name: string;
+  uncraftable?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -130,7 +132,10 @@ export type SiteKey =
   | "backpackProfile"
   | "marketplace"
   | "scrapTf"
-  | "stnTrading";
+  | "stnTrading"
+  | "crateTf"
+  | "spellOverlay"
+  | "itemComparisons";
 
 export type AutobotSiteKey =
   | "backpackStats"

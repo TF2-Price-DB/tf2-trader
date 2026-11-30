@@ -1,3 +1,4 @@
+import { pickExactMetal } from "@/utils/trade-parity";
 import { startLiveValuePanel } from "@/utils/trade-panel";
 import { getSettingsFromBridge } from "@/utils/settings-bridge";
 import { ParsedItem, SteamRgEntry } from "@/types";
@@ -124,7 +125,9 @@ export default defineContentScript({
         const key = `${asset.classid}_${asset.instanceid ?? "0"}`;
         const desc = descMap[key] ?? {};
         const id = asset.assetid;
-        items.push({ id, name: nameFromDescription(desc) });
+        items.push({ id, name: nameFromDescription(desc),
+          uncraftable: Array.isArray(desc.descriptions) && desc.descriptions.some((line: { value?: string }) => /not usable in crafting/i.test(line.value ?? "")),
+        });
         // Build a Steam-compatible rgInventory entry.
         // Steam's UpdateSlots accesses entry.rgItem — Steam sets this as a
         // self-reference (the merged entry IS the item description).
@@ -180,23 +183,6 @@ export default defineContentScript({
     // -------------------------------------------------------------------------
     // Currency picking
     // -------------------------------------------------------------------------
-
-    /**
-     * Converts a refined metal float to ref/rec/scrap counts.
-     * e.g. 1.33 ref = 1 ref, 1 rec (0.33), 0 scrap
-     */
-    function metalToComponents(metal: number): {
-      ref: number;
-      rec: number;
-      scrap: number;
-    } {
-      const totalScrap = Math.round(metal * 9);
-      const ref = Math.floor(totalScrap / 9);
-      const remaining = totalScrap % 9;
-      const rec = Math.floor(remaining / 3);
-      const scrap = remaining % 3;
-      return { ref, rec, scrap };
-    }
 
     /**
      * Converts picked currency items back to a { keys, metal } summary so we
@@ -297,58 +283,11 @@ export default defineContentScript({
       metal: number,
       lockedAssetIds: Set<string> = new Set(),
     ): ParsedItem[] {
-      const avail = (items: ParsedItem[]) =>
-        items.filter((i) => !lockedAssetIds.has(i.id));
-      const invKeys = avail(
-        inventory.filter((i) => i.name === "Mann Co. Supply Crate Key"),
-      );
-      const invRef = avail(inventory.filter((i) => i.name === "Refined Metal"));
-      const invRec = avail(
-        inventory.filter((i) => i.name === "Reclaimed Metal"),
-      );
-      const invScrap = avail(inventory.filter((i) => i.name === "Scrap Metal"));
-
+      const invKeys = inventory.filter(item => item.name === "Mann Co. Supply Crate Key" && !lockedAssetIds.has(item.id));
       if (invKeys.length < keys) throwError("Insufficient Keys in inventory");
-
-      const { ref, rec, scrap } = metalToComponents(metal);
-
-      // Simple check — allow change using smaller denominations
-      const totalAvailableScrap =
-        invRef.length * 9 + invRec.length * 3 + invScrap.length;
-      const totalNeededScrap = ref * 9 + rec * 3 + scrap;
-
-      if (totalAvailableScrap < totalNeededScrap) {
-        throwError("Insufficient metal in inventory");
-      }
-
-      let refNeeded = ref;
-      let recNeeded = rec;
-      let scrapNeeded = scrap;
-
-      // Upgrade smaller denominations if needed
-      if (scrapNeeded > invScrap.length) {
-        const extra = scrapNeeded - invScrap.length;
-        scrapNeeded = invScrap.length;
-        recNeeded += Math.ceil(extra / 3);
-        // change back
-      }
-      if (recNeeded > invRec.length) {
-        const extra = recNeeded - invRec.length;
-        recNeeded = invRec.length;
-        refNeeded += Math.ceil(extra / 3);
-      }
-      if (refNeeded > invRef.length) {
-        throwError("Insufficient Refined Metal in inventory");
-      }
-
-      const picked: ParsedItem[] = [
-        ...invKeys.slice(0, keys),
-        ...invRef.slice(0, refNeeded),
-        ...invRec.slice(0, recNeeded),
-        ...invScrap.slice(0, scrapNeeded),
-      ];
-
-      return picked;
+      const picked = pickExactMetal(inventory, metal, lockedAssetIds);
+      if (!picked) throwError("Cannot make the exact listing price with available craftable metal. No currency was added.");
+      return [...invKeys.slice(0, keys), ...picked];
     }
 
     // -------------------------------------------------------------------------

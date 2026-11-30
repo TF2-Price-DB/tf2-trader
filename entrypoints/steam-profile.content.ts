@@ -274,7 +274,7 @@ function addSidebarLinks(steam64: string) {
       label: "stntrading.eu",
       url: `https://stntrading.eu/profiles/${steam64}`,
     },
-    { label: "mannco.store", url: `https://mannco.store/store/${steam64}` },
+    { label: "mannco.store", url: `https://mannco.store/store/${steam64}?r=pdb` },
   ];
 
   const section = document.createElement("div");
