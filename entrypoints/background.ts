@@ -1,4 +1,14 @@
+import { priceDBSearchURL } from "@/utils/address-search";
+
 export default defineBackground(() => {
+  browser.omnibox?.setDefaultSuggestion({ description: "Search TF2 item prices on PriceDB" });
+  browser.omnibox?.onInputEntered.addListener((text, disposition) => {
+    const url = priceDBSearchURL(text);
+    const navigation = disposition === "currentTab" ? browser.tabs.update({ url })
+      : browser.tabs.create({ url, active: disposition !== "newBackgroundTab" });
+    void navigation.catch(() => {});
+  });
+
   // Proxy PriceDB requests from content scripts running in world:MAIN.
   // Those scripts are subject to the host page's CSP and cannot fetch
   // external URLs directly; the background service worker is not.

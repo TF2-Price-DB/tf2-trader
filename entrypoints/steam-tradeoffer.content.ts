@@ -918,7 +918,8 @@ function initEnhancer(): void {
     if (isSelling) forceInventory("440", "2");
   }
 
-  if (urlParams.for_item !== undefined) {
+  if (urlParams.for_item !== undefined && urlParams.listing_intent === undefined &&
+      !urlParams.listing_currencies_keys && !urlParams.listing_currencies_metal) {
     const [appid, contextid, assetid] = urlParams.for_item.split("_");
     TRADE_STATUS.them.assets.push({ appid, contextid, assetid, amount: 1 });
     W.RefreshTradeStatus(TRADE_STATUS, true);

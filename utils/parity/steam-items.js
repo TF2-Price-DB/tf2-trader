@@ -1,9 +1,7 @@
 import { pdbSteamEffectIds } from "./steam-items-effects.js";
-(async () => {
-  'use strict';
+export function mountSteamItems({ decorate = true } = {}) {
   if (location.origin !== 'https://steamcommunity.com') return;
 
-  if (globalThis.PriceDBSteamFeature && !await globalThis.PriceDBSteamFeature('steamItems')) return;
   const selectors = {
     inventory: '.item[id]', editor: '.item[id]',
     offers: '.trade_item[data-economy-item]', profile: '.item_showcase_item[data-economy-item]',
@@ -508,7 +506,7 @@ import { pdbSteamEffectIds } from "./steam-items-effects.js";
 
     function scan(node) {
       if (node.closest(own)) return;
-      if (tiles.has(node) || node.matches(selector)) updateTile(node);
+      if (decorate && (tiles.has(node) || node.matches(selector))) updateTile(node);
       const heading = kind === 'market' && !marketPanel?.isConnected && marketHeading(node);
       if (heading) updateMarket(heading);
       if (node.tagName === 'SCRIPT' && node.closest('.economyitem_hover_content')) {
@@ -565,7 +563,7 @@ import { pdbSteamEffectIds } from "./steam-items-effects.js";
           !(node instanceof Element) || !node.matches(own));
         if (!external) continue;
         const tile = tiles.has(target) ? target : target.closest(selector);
-        if (tile) enqueue(tile);
+        if (decorate && tile) enqueue(tile);
         const heading = kind === 'market' && target.closest('h2');
         if (heading) enqueue(heading);
         if (kind === 'inventory' && selected && (!selected.isConnected || tile === selected || target.closest('#iteminfo0, #iteminfo1'))) schedulePrice();
@@ -573,18 +571,18 @@ import { pdbSteamEffectIds } from "./steam-items-effects.js";
         for (const removed of record.removedNodes) {
           if (!removed.isConnected) tiles.get(removed)?.nodes.forEach(node => node.remove());
         }
-        for (const added of record.addedNodes) walk(added);
+        if (decorate) for (const added of record.addedNodes) walk(added);
       }
     });
     observer.observe(document.body, { subtree: true, childList: true, characterData: kind === 'market',
       attributes: true, attributeFilter: ['id', 'class', 'data-economy-item', 'href', 'src', 'style'] });
-    walk(document.body);
+    if (decorate) walk(document.body);
 
     for (const event of ['pointerover', 'focusin', 'click']) {
       document.addEventListener(event, e => {
         if (!(e.target instanceof Element) || e.target.closest(own)) return;
         const tile = e.target.closest(selector);
-        if (tile) enqueue(tile);
+        if (decorate && tile) enqueue(tile);
         if (event === 'pointerover' || event === 'focusin') considerHover(tile);
         if (kind === 'editor' && event === 'click') {
           const trigger = e.target.closest('.slot_actionmenu_button');
@@ -629,4 +627,4 @@ import { pdbSteamEffectIds } from "./steam-items-effects.js";
   window.addEventListener('popstate', refresh);
   window.navigation?.addEventListener('currententrychange', refresh);
   refresh();
-})();
+}

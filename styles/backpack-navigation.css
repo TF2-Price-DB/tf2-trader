@@ -1,0 +1,24 @@
+.pdb-backpack-graph { margin-block: 1rem; }
+.pdb-killstreak-navigation { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.pdb-backpack-graph button { margin-inline-end: .5rem; }
+.pdb-backpack-graph button,
+.pdb-killstreak-navigation :is(a, button) {
+  background: #3c352e;
+  color: #fff;
+  border: 1px solid #61554a;
+  border-radius: .3rem;
+  padding: .25rem .55rem;
+  font: inherit;
+}
+.pdb-killstreak-navigation a[aria-current="page"] { border-color: #cde46f; }
+:is(.pdb-backpack-graph, .pdb-killstreak-navigation) :is(a, button):focus-visible {
+  outline: 2px solid #cde46f;
+  outline-offset: 2px;
+}
+.pdb-backpack-graph iframe {
+  display: block;
+  width: 100%;
+  height: 500px;
+  border: 0;
+  margin-block-start: .5rem;
+}

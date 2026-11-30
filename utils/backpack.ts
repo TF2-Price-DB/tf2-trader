@@ -1,3 +1,4 @@
+import { readListingDraft } from "./listing-draft";
 import { Currencies } from "@/types";
 
 export const refinedToKeys = (refValue: number, keyValue: number): number => {
@@ -104,7 +105,7 @@ export const processListings = () => {
       const intentEl = listingEl.querySelector(
         ".listing__details__header .text-sell, .listing__details__header .text-buy",
       );
-      intent = intentEl?.classList.contains("text-sell") ? "sell" : "buy";
+      intent = intentEl ? (intentEl.classList.contains("text-sell") ? "sell" : "buy") : null;
 
       const priceEl = listingEl.querySelector(".item__price");
 
@@ -202,6 +203,9 @@ export const processListings = () => {
 
     try {
       const url = new URL(href, window.location.origin);
+      if (url.origin !== "https://steamcommunity.com" || url.username || url.password ||
+          !/^\/tradeoffer\/new\/?$/.test(url.pathname) || (intent !== "buy" && intent !== "sell") ||
+          [...url.searchParams.keys()].some(key => key.startsWith("tscript_") || key.startsWith("listing_"))) return;
       url.searchParams.set("listing_intent", intent === "buy" ? "0" : "1");
 
       if (currencies.keys)
@@ -229,10 +233,12 @@ export const processListings = () => {
 
       const forItem = (listingEl as any)._bp_for_item as string | undefined;
       if (forItem && intent === "sell") {
+        const native = url.searchParams.getAll("for_item");
+        if (native.length && (native.length !== 1 || native[0] !== forItem)) return;
         url.searchParams.set("for_item", forItem);
       }
 
-      offerButtonEl.href = url.toString();
+      if (readListingDraft(url.searchParams)) offerButtonEl.href = url.toString();
     } catch (e) {
     } finally {
       listingEl.setAttribute("data-bp-processed", "1");

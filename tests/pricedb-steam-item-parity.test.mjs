@@ -11,7 +11,7 @@ let page = new URL(${JSON.stringify(path.startsWith("https://") ? path : `https:
 const wait = () => new Promise(resolve => setTimeout(resolve, 100));
 const report = value => document.body.dataset.result = btoa(JSON.stringify(value));
 ${setup}
-new Function('location', ${JSON.stringify(scripts.join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replace(/^import .*steam-items-effects.*$/m, '')).replaceAll('<', '\\u003c')})({
+new Function('location', ${JSON.stringify(scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems();' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replace(/^import .*steam-items-effects.*$/m, '')).replaceAll('<', '\\u003c')})({
   get origin() { return page.origin; }, get pathname() { return page.pathname; }, get href() { return page.href; },
 });
 (async () => { await wait(); ${checks} })().catch(error => report({error: error.message}));

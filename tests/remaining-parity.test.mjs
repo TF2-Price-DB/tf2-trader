@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { priceDBSearchURL } from '../utils/address-search.ts';
+import { applyDraft, canPrepareDraft, readListingDraft } from '../utils/listing-draft.ts';
+test('Steam shortcuts and showcases have a packaged entrypoint and partner links include everyday.tf', async () => {
+  const entry = await readFile(new URL('../entrypoints/steam-item-shortcuts.content.ts', import.meta.url), 'utf8');
+  for (const route of ['steamcommunity.com/id/', 'steamcommunity.com/profiles/', 'steamcommunity.com/tradeoffer/']) assert.ok(entry.includes(route), route);
+  const partners = await readFile(new URL('../entrypoints/steam-tradeoffers.content.ts', import.meta.url), 'utf8');
+  assert.ok(partners.includes('https://everyday.tf/inventory/%steamid%'));
+});
+test('address search encodes the query instead of navigating to a typed URL', async () => {
+  assert.equal(priceDBSearchURL(' https://example.com/?foo&bar '), 'https://pricedb.io/search?q=https%3A%2F%2Fexample.com%2F%3Ffoo%26bar');
+  assert.equal(priceDBSearchURL(' '), 'https://pricedb.io/');
+});
+test('listing input rejects conflicting fields and invalid currency or asset identities', async () => {
+  const base = 'partner=123&listing_intent=1&listing_currencies_keys=2&listing_currencies_metal=1.33&for_item=440_2_123';
+  assert.deepEqual(readListingDraft(new URLSearchParams(base)), { partner: '123', intent: '1', keys: 2, metal: 1.33, assetId: '123', name: null });
+  for (const invalid of [base + '&for_item=440_2_456', base.replace('1.33','1.34'), base.replace('440_2','730_2'), base.replace('=2&','=2e2&')]) assert.equal(readListingDraft(new URLSearchParams(invalid)), null);
+});
+test('draft protection rejects foreign, nonempty, or not-yet-ready drafts', async () => {
+  const empty = { me: { assets: [], currency: [] }, them: { assets: [], currency: [] } };
+  assert.equal(canPrepareDraft(empty, '76561197960265851', '123'), true);
+  assert.equal(canPrepareDraft(empty, '76561197960265852', '123'), false);
+  assert.equal(canPrepareDraft({ ...empty, them: { assets: [{ assetid: '123' }] } }, '76561197960265851', '123'), false);
+  assert.equal(canPrepareDraft({}, '76561197960265851', '123'), false);
+});
+
+
+test('a failed Steam refresh restores both sides of the draft', () => {
+  const native = { appid: 440, contextid: '2', assetid: '123', amount: 1 };
+  const status = { me: { assets: [], currency: [] }, them: { assets: [native], currency: [] } };
+  assert.equal(canPrepareDraft(status, '76561197960265851', '123', '123'), true);
+  let refreshes = 0;
+  assert.throws(() => applyDraft(status, [{ ...native, assetid: '456' }], [], () => {
+    refreshes++;
+    if (refreshes === 1) throw new Error('Steam refresh failed');
+  }), /Steam refresh failed/);
+  assert.deepEqual(status.me.assets, []);
+  assert.deepEqual(status.them.assets, [native]);
+  assert.equal(refreshes, 2);
+});

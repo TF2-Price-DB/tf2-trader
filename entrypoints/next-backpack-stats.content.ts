@@ -12,7 +12,6 @@ export default defineContentScript({
     const autobotEnabled =
       settings.autobot.enabled && settings.autobot.sites.nextBackpackStats;
 
-    let inserted = false;
     let lastUrl = location.href;
 
     const getSku = (): string | null => {
@@ -24,42 +23,7 @@ export default defineContentScript({
       return href.split("/tf2/")[1]?.split("?")[0] ?? null;
     };
 
-    const insertGraph = () => {
-      if (inserted || document.getElementById("pricedb-graph-wrapper")) return;
-
-      const content = document.getElementById("content");
-      if (!content) return;
-
-      const suggestionsWrapper = Array.from(content.children).find((el) => {
-        const header = el.querySelector(".card__header__title span");
-        return header?.textContent?.trim() === "Suggestions";
-      });
-
-      if (!suggestionsWrapper) return;
-
-      const sku = getSku();
-      if (!sku) return;
-
-      const graph = document.createElement("div");
-      graph.id = "pricedb-graph-wrapper";
-      graph.className = "col-12";
-
-      graph.innerHTML = `
-        <div class="card p-2" style="background: #273241; border: 1px solid #222;">
-          <iframe
-            src="https://pricedb.io/api/graph/${sku}"
-            style="width: 100%; height: 500px; border: none; border-radius: 4px;"
-          ></iframe>
-        </div>
-      `;
-
-      content.insertBefore(graph, suggestionsWrapper);
-      inserted = true;
-    };
-
     const reset = () => {
-      inserted = false;
-      document.getElementById("pricedb-graph-wrapper")?.remove();
       document.getElementById("tf2trader-autobot-btn")?.remove();
     };
 
@@ -130,7 +94,6 @@ export default defineContentScript({
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         processListings();
-        insertGraph();
         tryInsertAutobotButton();
       }, 300);
     });

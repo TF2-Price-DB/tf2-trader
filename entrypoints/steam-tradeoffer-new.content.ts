@@ -1,3 +1,5 @@
+import "@/styles/listing-draft.css";
+import { applyDraft, canPrepareDraft, readListingDraft, validAsset } from "@/utils/listing-draft";
 import { pickExactMetal } from "@/utils/trade-parity";
 import { startLiveValuePanel } from "@/utils/trade-panel";
 import { getSettingsFromBridge } from "@/utils/settings-bridge";
@@ -18,7 +20,7 @@ export default defineContentScript({
     }
 
     // Start on every tradeoffer/new page — no listing params required.
-    https: startLiveValuePanel();
+    startLiveValuePanel();
 
     // Don't run if user is using instant-trade-offer (EurekaEffect/Brom127) script
     if (
@@ -35,13 +37,9 @@ export default defineContentScript({
     )
       return;
 
-    const intent = params.get("listing_intent"); // "0" = buy order (give item, get currency), "1" = sell order (give currency, get item)
-    const keysNeeded = parseFloat(params.get("listing_currencies_keys") || "0");
-    const metalNeeded = parseFloat(
-      params.get("listing_currencies_metal") || "0",
-    );
-    const forItem = params.get("for_item"); // "440_2_assetid" — item from partner's inventory
-    const itemName = params.get("listing_item_name"); // for buy orders — name of item in our inventory
+    const listing = readListingDraft(params);
+    if (!listing || !/^\/tradeoffer\/new\/?$/.test(location.pathname)) return;
+    const { intent, keys: keysNeeded, metal: metalNeeded, name: itemName, assetId: forItem, partner } = listing;
 
     // -------------------------------------------------------------------------
     // Helpers
@@ -62,14 +60,7 @@ export default defineContentScript({
       throw new Error("Timeout waiting for Steam globals");
     }
 
-    function throwError(msg: string, showAlert: boolean = true): never {
-      const itemLabel = itemName || forItem || "item";
-
-      if (showAlert)
-        alert(`TF2 Trader: Could not build trade for "${itemLabel}": ${msg}`);
-
-      throw new Error(msg);
-    }
+    function throwError(msg: string): never { throw new Error(msg); }
 
     // -------------------------------------------------------------------------
     // Inventory loading
@@ -90,12 +81,11 @@ export default defineContentScript({
         }
       }
 
-      name = name
-        .replace("\n", " ")
-        .replace("Series #", "#")
-        .replace(/ #\d+$/, "");
+      return normalizeName(name);
+    }
 
-      return name;
+    function normalizeName(name: string) {
+      return name.replace(/\s+/g, " ").replace("Series #", "#").trim();
     }
 
     async function fetchInventory(
@@ -125,6 +115,7 @@ export default defineContentScript({
         const key = `${asset.classid}_${asset.instanceid ?? "0"}`;
         const desc = descMap[key] ?? {};
         const id = asset.assetid;
+        if (!validAsset(id) || rgMap[id] || Number(asset.amount ?? 1) !== 1 || Number(desc.tradable) !== 1) continue;
         items.push({ id, name: nameFromDescription(desc),
           uncraftable: Array.isArray(desc.descriptions) && desc.descriptions.some((line: { value?: string }) => /not usable in crafting/i.test(line.value ?? "")),
         });
@@ -173,6 +164,7 @@ export default defineContentScript({
       if (!mySteamId) throwError("Could not determine your Steam ID");
       if (!partnerSteamId) throwError("Could not determine partner Steam ID");
 
+      if (!canPrepareDraft(win.g_rgCurrentTradeStatus, partnerSteamId, partner, forItem)) throwError("The partner or draft changed. No items were added.");
       const [mine, theirs] = await Promise.all([
         fetchInventory(mySteamId),
         fetchInventory(partnerSteamId),
@@ -225,33 +217,7 @@ export default defineContentScript({
 
       if (!keyMismatch && !metalMismatch) return;
 
-      const lines: string[] = [
-        "⚠️ TF2 Trader: Currency mismatch detected!\n",
-        "The listing requested:",
-        `  Keys:  ${requestedKeys}`,
-        `  Metal: ${requestedMetal} ref (${requestedScrap} scrap)\n`,
-        "Trade was built with:",
-        `  Keys:  ${pickedKeys}`,
-        `  Metal: ${pickedMetal.toFixed(2)} ref (${pickedScrap} scrap)\n`,
-      ];
-
-      if (keyMismatch) {
-        lines.push(
-          `❌ Key count differs: expected ${requestedKeys}, got ${pickedKeys}.`,
-        );
-      }
-      if (metalMismatch) {
-        const diff = pickedScrap - requestedScrap;
-        lines.push(
-          `❌ Metal differs by ${Math.abs(diff)} scrap (${diff > 0 ? "overpaying" : "underpaying"}).`,
-        );
-      }
-
-      lines.push(
-        "\nDouble-check the trade before sending. You can close this offer and adjust manually.",
-      );
-
-      alert(lines.join("\n"));
+      throwError("The available currency does not match the listing price.");
     }
 
     // Fetch asset IDs committed to pending outgoing trade offers so we can
@@ -294,334 +260,264 @@ export default defineContentScript({
     // Main flow
     // -------------------------------------------------------------------------
 
-    try {
-      console.log("[tf2-trader] Starting. Params:", {
-        intent,
-        keysNeeded,
-        metalNeeded,
-        forItem,
-        itemName,
-      });
+    const panel = document.createElement("div");
+    panel.className = "tf2trader-draft-controls";
+    const prepare = document.createElement("button");
+    prepare.type = "button";
+    prepare.textContent = "Prepare listing draft";
+    const feedback = document.createElement("div");
+    feedback.setAttribute("role", "status");
+    panel.append(prepare, feedback);
+    const anchor = document.querySelector("#inventory_box");
+    if (anchor) anchor.before(panel); else document.body.prepend(panel);
 
-      // Give the page a moment to set up Steam globals
-      await waitFor(500);
+    prepare.addEventListener("click", async event => {
+      if (!event.isTrusted || prepare.disabled) return;
+      prepare.disabled = true;
+      feedback.textContent = "Checking Steam inventories…";
+      const w = window as any;
+      try {
+        const draft = await waitForGlobal(() => w.g_rgCurrentTradeStatus?.me?.assets ? w.g_rgCurrentTradeStatus : undefined);
+        const partnerId = await waitForGlobal<string>(() => w.g_ulTradePartnerSteamID?.toString());
+        if (!canPrepareDraft(draft, partnerId, partner, forItem) || w.g_bReadOnly) throwError("The partner does not match or the trade already contains other items.");
 
-      console.log("[tf2-trader] Loading inventories...");
-      const [myInventory, theirInventory, myRgMap, theirRgMap] =
-        await loadBothInventories();
-      console.log("[tf2-trader] My inventory:", myInventory.length, "items");
-      console.log(
-        "[tf2-trader] Their inventory:",
-        theirInventory.length,
-        "items",
-      );
-
-      console.log(
-        "[tf2-trader] Checking pending sent offers for locked items...",
-      );
-      const lockedAssetIds = await fetchSentOfferAssetIds();
-      if (lockedAssetIds.size > 0) {
+        console.log("[tf2-trader] Loading inventories...");
+        const [myInventory, theirInventory, myRgMap, theirRgMap] =
+          await loadBothInventories();
+        console.log("[tf2-trader] My inventory:", myInventory.length, "items");
         console.log(
-          `[tf2-trader] ${lockedAssetIds.size} assetids locked in pending offers — will skip those.`,
+          "[tf2-trader] Their inventory:",
+          theirInventory.length,
+          "items",
         );
-      }
 
-      const itemsToGive: ReturnType<typeof toTradeItem>[] = [];
-      const itemsToReceive: ReturnType<typeof toTradeItem>[] = [];
-
-      if (intent === "1") {
-        // Sell listing — they are selling, we are buying their item
-        let assetId: string | undefined;
-
-        if (forItem) {
-          // URL already has for_item=440_2_assetid (rare but handle it)
-          assetId = forItem.split("_")[2];
-          if (!assetId) throwError("Could not parse asset ID from for_item");
+        console.log(
+          "[tf2-trader] Checking pending sent offers for locked items...",
+        );
+        const lockedAssetIds = await fetchSentOfferAssetIds();
+        if (lockedAssetIds.size > 0) {
           console.log(
-            "[tf2-trader] Sell listing — receiving assetId from for_item:",
-            assetId,
-          );
-        } else if (itemName) {
-          // No for_item — find the item by name in the partner's inventory
-          const decodedName = decodeURIComponent(itemName);
-          console.log(
-            "[tf2-trader] Sell listing — looking for item in partner inventory:",
-            decodedName,
-          );
-          const theirItem = theirInventory.find((i) => i.name === decodedName);
-
-          if (!theirItem)
-            throwError(
-              `Could not find "${decodedName}" in partner's inventory`,
-              false,
-            );
-
-          assetId = theirItem.id;
-          console.log(
-            "[tf2-trader] Sell listing — receiving assetId from name lookup:",
-            assetId,
-          );
-        } else {
-          throwError(
-            "Missing for_item and listing_item_name — cannot identify item to receive",
+            `[tf2-trader] ${lockedAssetIds.size} assetids locked in pending offers — will skip those.`,
           );
         }
 
-        itemsToReceive.push(toTradeItem(assetId!));
+        const itemsToGive: ReturnType<typeof toTradeItem>[] = [];
+        const itemsToReceive: ReturnType<typeof toTradeItem>[] = [];
 
-        // Add our currency — skip items already in pending sent offers
-        const currencyItems = pickCurrencyItems(
-          myInventory,
-          keysNeeded,
-          metalNeeded,
-          lockedAssetIds,
-        );
-        console.log(
-          "[tf2-trader] Currency items to give:",
-          currencyItems.map((i) => i.name),
-        );
-
-        // Validate that what we picked matches the listing exactly
-        validateCurrencyMatch(currencyItems, keysNeeded, metalNeeded);
-
-        currencyItems.forEach((i) => itemsToGive.push(toTradeItem(i.id)));
-      } else if (intent === "0") {
-        // Buy listing — they are buying, we are selling our item + receiving currency
-        if (!itemName) throwError("Missing listing_item_name parameter");
-
-        const decodedName = decodeURIComponent(itemName);
-        console.log(
-          "[tf2-trader] Buy listing — looking for item:",
-          decodedName,
-        );
-        const ourItem = myInventory.find((i) => i.name === decodedName);
-
-        if (!ourItem)
-          throwError(
-            `Could not find "${decodedName}" in your inventory`,
-            false,
-          );
-
-        console.log("[tf2-trader] Found item to give:", ourItem);
-
-        itemsToGive.push(toTradeItem(ourItem.id));
-
-        // Add their currency
-        const currencyItems = pickCurrencyItems(
-          theirInventory,
-          keysNeeded,
-          metalNeeded,
-        );
-        console.log(
-          "[tf2-trader] Currency items to receive:",
-          currencyItems.map((i) => i.name),
-        );
-
-        // Validate that what we picked matches the listing exactly
-        validateCurrencyMatch(currencyItems, keysNeeded, metalNeeded);
-
-        currencyItems.forEach((i) => itemsToReceive.push(toTradeItem(i.id)));
-      } else {
-        throwError("Unknown listing_intent value");
-      }
-
-      console.log("[tf2-trader] itemsToGive:", itemsToGive);
-      console.log("[tf2-trader] itemsToReceive:", itemsToReceive);
-
-      const win2 = window as any;
-
-      // Strip for_item from the URL — CSFloat's auto_fill.ts watches for this
-      // param and tries to auto-send the trade with its own logic, causing a
-      // 500 error. Removing it stops CSFloat from interfering.
-      const cleanUrl = new URL(location.href);
-      cleanUrl.searchParams.delete("for_item");
-      history.replaceState(null, "", cleanUrl.toString());
-
-      console.log("[tf2-trader] Waiting for g_rgCurrentTradeStatus...");
-      await waitForGlobal<any>(() => win2.g_rgCurrentTradeStatus?.me?.assets);
-      console.log("[tf2-trader] g_rgCurrentTradeStatus ready");
-
-      // Trigger Steam to load both inventories
-      console.log("[tf2-trader] Triggering inventory loads...");
-      const UserYou = await waitForGlobal<any>(() => win2.UserYou);
-      const UserThem = await waitForGlobal<any>(() => win2.UserThem);
-      const partnerSteamId = win2.g_ulTradePartnerSteamID?.toString();
-      const mySteamId: string = UserYou.strSteamId;
-
-      await waitForGlobal<any>(() =>
-        UserYou.rgContexts?.["440"] ? true : undefined,
-      );
-      if (!UserYou.rgContexts?.["440"]?.["2"]?.inventory?.rgInventory) {
-        UserYou.getInventory(440, 2);
-      }
-
-      UserThem.LoadForeignAppContextData(partnerSteamId, 440, 2);
-      await waitForGlobal<any>(() =>
-        UserThem.rgContexts?.["440"]?.["2"] ? true : undefined,
-      );
-      if (UserThem.cLoadsInFlight === 0) {
-        UserThem.loadInventory(440, 2);
-      }
-
-      console.log("[tf2-trader] Waiting for Steam inventory caches...");
-      await waitForGlobal<any>(() => {
-        const youInv =
-          UserYou.rgContexts?.["440"]?.["2"]?.inventory?.rgInventory;
-        const themInv =
-          UserThem.rgContexts?.["440"]?.["2"]?.inventory?.rgInventory;
-        return youInv && themInv ? true : undefined;
-      }, 30000);
-      const youCache = UserYou.rgContexts["440"]["2"].inventory.rgInventory;
-      const themCache = UserThem.rgContexts["440"]["2"].inventory.rgInventory;
-      console.log(
-        "[tf2-trader] Inventory caches ready:",
-        Object.keys(youCache).length,
-        "vs",
-        Object.keys(themCache).length,
-      );
-
-      // -----------------------------------------------------------------------
-      // Ensure every trade item has a DOM element.
-      //
-      // Steam's UpdateSlots calls user.findAssetElement(appid, contextid, id),
-      // which resolves to document.getElementById('item_STEAMID_440_2_ASSETID').
-      // Items not rendered in the inventory panel have no such element, causing
-      // "Cannot read properties of undefined (reading 'rgItem')".
-      //
-      // For each missing element we:
-      //   1. Try inventory.BuildItemElement(item) — creates a proper Steam element
-      //   2. Fall back to a minimal <div> with rgItem set manually
-      //
-      // We also inject missing assetids into the rgInventory caches so Steam's
-      // item-description lookups inside BuildItemElement work.
-      // -----------------------------------------------------------------------
-
-      // Off-screen container for item elements that Steam hasn't rendered yet.
-      // We must NOT use display:none on the elements themselves — Steam's
-      // PutItemInSlot moves them into the trade slot without changing display,
-      // so a hidden element stays invisible in the slot (blank box).
-      let offscreenContainer = document.getElementById(
-        "tf2trader-items",
-      ) as HTMLElement | null;
-      if (!offscreenContainer) {
-        offscreenContainer = document.createElement("div");
-        offscreenContainer.id = "tf2trader-items";
-        offscreenContainer.style.cssText =
-          "position:fixed;left:-9999px;top:-9999px;width:0;height:0;overflow:hidden;pointer-events:none;";
-        document.body.appendChild(offscreenContainer);
-      }
-
-      function ensureItemElement(
-        user: any,
-        steamId: string,
-        cache: Record<string, any>,
-        rgMap: Record<string, SteamRgEntry>,
-        assetid: string,
-      ) {
-        // Inject into rgInventory if missing — use the actual rgMap object,
-        // not a copy, so any property writes (like .element) persist in cache
-        if (!cache[assetid]) {
-          if (!rgMap[assetid]) {
-            console.warn(`[tf2-trader] No data for assetid ${assetid}`);
-            return;
+        if (intent === "1") {
+          // Sell listing — they are selling, we are buying their item
+          const matches = theirInventory.filter(item => forItem ? item.id === forItem : item.name === normalizeName(itemName ?? ""));
+          if (matches.length !== 1 || (itemName && forItem && matches[0].name !== normalizeName(itemName))) {
+            throwError("The exact listing item could not be verified in the partner's inventory.");
           }
-          cache[assetid] = rgMap[assetid];
+          itemsToReceive.push(toTradeItem(matches[0].id));
+
+          // Add our currency — skip items already in pending sent offers
+          const currencyItems = pickCurrencyItems(
+            myInventory,
+            keysNeeded,
+            metalNeeded,
+            lockedAssetIds,
+          );
+          console.log(
+            "[tf2-trader] Currency items to give:",
+            currencyItems.map((i) => i.name),
+          );
+
+          // Validate that what we picked matches the listing exactly
+          validateCurrencyMatch(currencyItems, keysNeeded, metalNeeded);
+
+          currencyItems.forEach((i) => itemsToGive.push(toTradeItem(i.id)));
+        } else if (intent === "0") {
+          // Buy listing — they are buying, we are selling our item + receiving currency
+          const matches = myInventory.filter(item => !lockedAssetIds.has(item.id) && item.name === normalizeName(itemName ?? ""));
+          if (matches.length !== 1) throwError("No unique unlocked item matches this listing. Select it manually in Steam.");
+          itemsToGive.push(toTradeItem(matches[0].id));
+
+          // Add their currency
+          const currencyItems = pickCurrencyItems(
+            theirInventory,
+            keysNeeded,
+            metalNeeded,
+          );
+          console.log(
+            "[tf2-trader] Currency items to receive:",
+            currencyItems.map((i) => i.name),
+          );
+
+          // Validate that what we picked matches the listing exactly
+          validateCurrencyMatch(currencyItems, keysNeeded, metalNeeded);
+
+          currencyItems.forEach((i) => itemsToReceive.push(toTradeItem(i.id)));
+        } else {
+          throwError("Unknown listing_intent value");
         }
 
-        const itemData = cache[assetid];
-        const elId = `item_${steamId}_440_2_${assetid}`;
+        console.log("[tf2-trader] itemsToGive:", itemsToGive);
+        console.log("[tf2-trader] itemsToReceive:", itemsToReceive);
 
-        // If there's already a DOM element (Steam rendered it in the inventory
-        // panel), nothing to do — it'll be found by getElementById.
-        if (document.getElementById(elId)) return;
+        const win2 = window as any;
 
-        // Prepare itemData fields Steam expects on rgInventory entries
-        if (!itemData.homeElement) itemData.homeElement = offscreenContainer;
-        if (!itemData.rgItem) itemData.rgItem = itemData;
-        itemData.id = assetid;
-        itemData.appid = 440;
-        itemData.contextid = "2";
-        itemData.unknown = false;
-        if (itemData.is_stackable === undefined) itemData.is_stackable = false;
+        // Trigger Steam to load both inventories
+        console.log("[tf2-trader] Triggering inventory loads...");
+        const UserYou = await waitForGlobal<any>(() => win2.UserYou);
+        const UserThem = await waitForGlobal<any>(() => win2.UserThem);
+        const partnerSteamId = win2.g_ulTradePartnerSteamID?.toString();
+        const mySteamId: string = UserYou.strSteamId;
 
-        // Try Steam's BuildItemElement — produces a properly styled item card
-        try {
-          const inv = user.getInventory?.(440, 2);
-          if (inv?.BuildItemElement) {
-            const el = inv.BuildItemElement(itemData);
-            if (el) {
-              if (el.id !== elId) el.id = elId;
-              // Place in off-screen container (NOT display:none) so it's
-              // visible when Steam moves it into the trade slot
-              offscreenContainer!.appendChild(el);
-              if (!itemData.element) itemData.element = el;
-              console.log(`[tf2-trader] BuildItemElement created: ${elId}`);
+        await waitForGlobal<any>(() =>
+          UserYou.rgContexts?.["440"] ? true : undefined,
+        );
+        if (!UserYou.rgContexts?.["440"]?.["2"]?.inventory?.rgInventory) {
+          UserYou.getInventory(440, 2);
+        }
+
+        UserThem.LoadForeignAppContextData(partnerSteamId, 440, 2);
+        await waitForGlobal<any>(() =>
+          UserThem.rgContexts?.["440"]?.["2"] ? true : undefined,
+        );
+        if (UserThem.cLoadsInFlight === 0) {
+          UserThem.loadInventory(440, 2);
+        }
+
+        console.log("[tf2-trader] Waiting for Steam inventory caches...");
+        await waitForGlobal<any>(() => {
+          const youInv =
+            UserYou.rgContexts?.["440"]?.["2"]?.inventory?.rgInventory;
+          const themInv =
+            UserThem.rgContexts?.["440"]?.["2"]?.inventory?.rgInventory;
+          return youInv && themInv ? true : undefined;
+        }, 30000);
+        const youCache = UserYou.rgContexts["440"]["2"].inventory.rgInventory;
+        const themCache = UserThem.rgContexts["440"]["2"].inventory.rgInventory;
+        console.log(
+          "[tf2-trader] Inventory caches ready:",
+          Object.keys(youCache).length,
+          "vs",
+          Object.keys(themCache).length,
+        );
+
+        // -----------------------------------------------------------------------
+        // Ensure every trade item has a DOM element.
+        //
+        // Steam's UpdateSlots calls user.findAssetElement(appid, contextid, id),
+        // which resolves to document.getElementById('item_STEAMID_440_2_ASSETID').
+        // Items not rendered in the inventory panel have no such element, causing
+        // "Cannot read properties of undefined (reading 'rgItem')".
+        //
+        // For each missing element we:
+        //   1. Try inventory.BuildItemElement(item) — creates a proper Steam element
+        //   2. Fall back to a minimal <div> with rgItem set manually
+        //
+        // We also inject missing assetids into the rgInventory caches so Steam's
+        // item-description lookups inside BuildItemElement work.
+        // -----------------------------------------------------------------------
+
+        // Off-screen container for item elements that Steam hasn't rendered yet.
+        // We must NOT use display:none on the elements themselves — Steam's
+        // PutItemInSlot moves them into the trade slot without changing display,
+        // so a hidden element stays invisible in the slot (blank box).
+        let offscreenContainer = document.getElementById(
+          "tf2trader-items",
+        ) as HTMLElement | null;
+        if (!offscreenContainer) {
+          offscreenContainer = document.createElement("div");
+          offscreenContainer.id = "tf2trader-items";
+          offscreenContainer.style.cssText =
+            "position:fixed;left:-9999px;top:-9999px;width:0;height:0;overflow:hidden;pointer-events:none;";
+          document.body.appendChild(offscreenContainer);
+        }
+
+        function ensureItemElement(
+          user: any,
+          steamId: string,
+          cache: Record<string, any>,
+          rgMap: Record<string, SteamRgEntry>,
+          assetid: string,
+        ) {
+          // Inject into rgInventory if missing — use the actual rgMap object,
+          // not a copy, so any property writes (like .element) persist in cache
+          if (!cache[assetid]) {
+            if (!rgMap[assetid]) {
+              console.warn(`[tf2-trader] No data for assetid ${assetid}`);
               return;
             }
+            cache[assetid] = rgMap[assetid];
           }
-        } catch (e) {
-          console.warn(
-            `[tf2-trader] BuildItemElement failed for ${assetid}:`,
-            e,
+
+          const itemData = cache[assetid];
+          const elId = `item_${steamId}_440_2_${assetid}`;
+
+          // If there's already a DOM element (Steam rendered it in the inventory
+          // panel), nothing to do — it'll be found by getElementById.
+          if (document.getElementById(elId)) return;
+
+          // Prepare itemData fields Steam expects on rgInventory entries
+          if (!itemData.homeElement) itemData.homeElement = offscreenContainer;
+          if (!itemData.rgItem) itemData.rgItem = itemData;
+          itemData.id = assetid;
+          itemData.appid = 440;
+          itemData.contextid = "2";
+          itemData.unknown = false;
+          if (itemData.is_stackable === undefined) itemData.is_stackable = false;
+
+          // Try Steam's BuildItemElement — produces a properly styled item card
+          try {
+            const inv = user.getInventory?.(440, 2);
+            if (inv?.BuildItemElement) {
+              const el = inv.BuildItemElement(itemData);
+              if (el) {
+                if (el.id !== elId) el.id = elId;
+                // Place in off-screen container (NOT display:none) so it's
+                // visible when Steam moves it into the trade slot
+                offscreenContainer!.appendChild(el);
+                if (!itemData.element) itemData.element = el;
+                console.log(`[tf2-trader] BuildItemElement created: ${elId}`);
+                return;
+              }
+            }
+          } catch (e) {
+            console.warn(
+              `[tf2-trader] BuildItemElement failed for ${assetid}:`,
+              e,
+            );
+          }
+
+          // Manual fallback — bare div, still in off-screen container not hidden
+          const el = document.createElement("div");
+          el.id = elId;
+          (el as any).rgItem = itemData;
+          itemData.element = el;
+          offscreenContainer!.appendChild(el);
+          console.log(`[tf2-trader] Manual element created: ${elId}`);
+        }
+
+        for (const a of itemsToGive) {
+          ensureItemElement(UserYou, mySteamId, youCache, myRgMap, a.assetid);
+        }
+        for (const a of itemsToReceive) {
+          ensureItemElement(
+            UserThem,
+            partnerSteamId,
+            themCache,
+            theirRgMap,
+            a.assetid,
           );
         }
 
-        // Manual fallback — bare div, still in off-screen container not hidden
-        const el = document.createElement("div");
-        el.id = elId;
-        (el as any).rgItem = itemData;
-        itemData.element = el;
-        offscreenContainer!.appendChild(el);
-        console.log(`[tf2-trader] Manual element created: ${elId}`);
+        const current = win2.g_rgCurrentTradeStatus;
+        if (current !== draft || win2.g_bReadOnly || win2.UserThem?.strSteamId !== partnerId ||
+            !canPrepareDraft(current, partnerId, partner, forItem) || typeof win2.RefreshTradeStatus !== "function") {
+          throwError("The Steam draft changed while loading. No items were added.");
+        }
+        const ids = [...itemsToGive, ...itemsToReceive].map(item => item.assetid);
+        if (new Set(ids).size !== ids.length) throwError("Duplicate assets in draft.");
+        applyDraft(current, itemsToGive, itemsToReceive, () => win2.RefreshTradeStatus(current, true));
+        feedback.textContent = "Draft ready. Review both sides and send it yourself in Steam.";
+      } catch (error) {
+        feedback.textContent = error instanceof Error ? error.message : "Could not prepare the draft. Review it in Steam.";
+        prepare.disabled = false;
       }
-
-      for (const a of itemsToGive) {
-        ensureItemElement(UserYou, mySteamId, youCache, myRgMap, a.assetid);
-      }
-      for (const a of itemsToReceive) {
-        ensureItemElement(
-          UserThem,
-          partnerSteamId,
-          themCache,
-          theirRgMap,
-          a.assetid,
-        );
-      }
-
-      // Populate the trade via g_rgCurrentTradeStatus + RefreshTradeStatus.
-      // rgInventory is populated and DOM elements exist for all trade items.
-      win2.g_rgCurrentTradeStatus.me.assets.length = 0;
-      win2.g_rgCurrentTradeStatus.them.assets.length = 0;
-
-      for (const a of itemsToGive) {
-        win2.g_rgCurrentTradeStatus.me.assets.push({
-          appid: String(a.appid),
-          contextid: a.contextid,
-          amount: String(a.amount),
-          assetid: a.assetid,
-          id: a.assetid,
-        });
-      }
-      for (const a of itemsToReceive) {
-        win2.g_rgCurrentTradeStatus.them.assets.push({
-          appid: String(a.appid),
-          contextid: a.contextid,
-          amount: String(a.amount),
-          assetid: a.assetid,
-          id: a.assetid,
-        });
-      }
-
-      console.log("[tf2-trader] Calling RefreshTradeStatus...");
-      win2.RefreshTradeStatus(win2.g_rgCurrentTradeStatus, true);
-      console.log(
-        "[tf2-trader] Done — review trade and click Send Trade Offer.",
-      );
-      // The live panel observer (startLiveValuePanel) will pick up the new
-      // trade items automatically now that RefreshTradeStatus has run.
-    } catch (err) {
-      // Errors are already alerted via throwError; just log non-thrown cases
-      console.error("[tf2-trader] tradeoffer-new error:", err);
-    }
+    });
   },
 });

@@ -1,0 +1,11 @@
+.tf2trader-draft-controls { margin-block: .5rem; }
+.tf2trader-draft-controls button {
+  padding: .3rem .65rem;
+  border: 1px solid #61554a;
+  border-radius: .3rem;
+  background: #3c352e;
+  color: #fff;
+  font: inherit;
+}
+.tf2trader-draft-controls button:focus-visible { outline: 2px solid #cde46f; }
+.tf2trader-draft-controls [role="status"] { margin-block: .25rem; }
