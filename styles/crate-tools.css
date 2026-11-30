@@ -5,8 +5,8 @@
 
 [data-pdb-crate="compare"] a,
 a[data-pdb-crate="drop"] {
-  border: 1px solid #3d3d3e;
-  border-radius: .375rem;
+  border: 1px solid #61554a;
+  border-radius: .3rem;
   background: #3c352e;
   color: #fff;
   font-weight: 600;
@@ -15,10 +15,16 @@ a[data-pdb-crate="drop"] {
 }
 
 [data-pdb-crate="compare"] a { padding: .45rem .75rem; }
-a[data-pdb-crate="drop"] { padding: .12rem .38rem; font-size: .75rem; }
+a[data-pdb-crate="drop"] {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.5rem;
+  padding-inline: .4rem;
+  font-size: .75rem;
+}
 
 [data-pdb-crate="compare"] a:hover,
-a[data-pdb-crate="drop"]:hover { background: #625449; text-decoration: underline; }
+a[data-pdb-crate="drop"]:hover { background: #51453a; text-decoration: underline; }
 
 [data-pdb-crate="compare"] a:focus-visible,
 a[data-pdb-crate="drop"]:focus-visible { outline: 2px solid #cde46f; outline-offset: 2px; }

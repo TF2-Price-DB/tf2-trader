@@ -32,7 +32,9 @@
 
 .pdb-item-lowcraft {
   color: #eee;
-  font: 700 14px/1 Inter, system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
   text-shadow: 0 1px 2px #000, 0 0 2px #000;
   user-select: none;
 }
@@ -48,12 +50,15 @@
 
 .pdb-item-badge,
 .pdb-item-close {
-  background: #334155;
-  border: 1px solid #94a3b8;
+  background: #3c352e;
+  border: 1px solid #61554a;
   border-radius: 0.375rem;
-  color: #f1f5f9;
+  color: #fff;
   padding: 0 0.18rem;
-  font: 700 0.625rem/1.4 Inter, system-ui, sans-serif;
+  font-family: inherit;
+  font-size: .625rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .pdb-item-strange { color: #ffd4b8; border-color: #d99569; }
@@ -69,22 +74,22 @@ button.pdb-item-badge,
 }
 
 .pdb-merchant-panel a {
-  color: #c7d2fe;
+  color: #cde46f;
   text-decoration: underline;
 }
 
 .pdb-item-price {
   display: inline-block;
   margin-block: 0.5rem;
-  background: #334155;
-  border: 1px solid #64748b;
+  background: #3c352e;
+  border: 1px solid #61554a;
   border-radius: 0.375rem;
   padding: 0.125rem 0.4rem;
-  color: #f1f5f9;
+  color: #fff;
   text-decoration: underline;
 }
 
-.pdb-item-price:hover { background: #475569; color: #f1f5f9; }
+.pdb-item-price:hover { background: #51453a; color: #fff; }
 
 .pdb-item-price-adjacent { margin-inline: 0.5rem; }
 #trade_action_popup .pdb-item-price { display: block; }
@@ -92,23 +97,29 @@ button.pdb-item-badge,
 .pdb-item-preview,
 .pdb-merchant-panel,
 .pdb-market-variants {
-  background: #1e293b;
-  color: #f1f5f9;
-  border: 1px solid #64748b;
+  background: #25211e;
+  color: #fff;
+  border: 1px solid #61554a;
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
-  font: 500 0.875rem/1.5 Inter, system-ui, sans-serif;
+  font-family: inherit;
+  font-size: .875rem;
+  line-height: 1.5;
 }
 
 .pdb-item-preview {
+  box-sizing: border-box;
   text-align: center;
-  max-inline-size: calc(100vw - 2rem);
+  inline-size: min(19rem, calc(100vw - 2rem));
+  padding: 1rem;
 }
 
-.pdb-item-preview-source { color: #cbd5e1; }
+.pdb-item-preview::backdrop { background: #0009; }
+.pdb-item-preview-source { color: #d2c8bd; }
+.pdb-item-preview .pdb-item-close { padding: .3rem .75rem; font-size: .8125rem; }
 
 button.pdb-item-badge:hover,
-.pdb-item-close:hover { background: #475569; }
+.pdb-item-close:hover { background: #51453a; }
 
 .pdb-item-preview-image {
   display: block;
@@ -124,17 +135,24 @@ button.pdb-item-badge:hover,
 .pdb-market-variant {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  flex-wrap: wrap;
+  gap: .375rem;
+  padding-block: .25rem;
 }
 
-.pdb-market-variants-label { cursor: pointer; }
+.pdb-market-variants-label { cursor: pointer; font-weight: 700; }
+.pdb-market-variants[open] .pdb-market-variants-label {
+  margin-block-end: .375rem;
+  padding-block-end: .375rem;
+  border-block-end: 1px solid #61554a;
+}
 
 .pdb-item-markers button:focus-visible,
 .pdb-item-close:focus-visible,
 .pdb-item-price:focus-visible,
 .pdb-market-variants :focus-visible,
 .pdb-merchant-panel a:focus-visible {
-  outline: 2px solid #c7d2fe;
+  outline: 2px solid #cde46f;
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px #0f172a;
+  box-shadow: 0 0 0 2px #25211e;
 }

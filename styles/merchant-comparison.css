@@ -3,12 +3,13 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: .3rem;
+  gap: .375rem;
 }
 
 .pdb-merchant-links {
   margin-block: .25rem;
   font-size: .75rem;
+  line-height: 1.45;
 }
 
 .pdb-merchant-links :is([role="status"], .pdb-merchant-direct):empty {
@@ -18,28 +19,42 @@
 .pdb-merchant-links .pdb-merchant-icon {
   display: inline-grid;
   place-items: center;
-  min-width: 1.75rem;
-  min-height: 1.75rem;
+  box-sizing: border-box;
+  min-width: 2rem;
+  min-height: 2rem;
   padding: 0 .15rem;
-  border: 1px solid transparent;
+  border: 1px solid #61554a;
   border-radius: .3rem;
   background: #3c352e;
   color: #fff;
-  font: 700 .68rem/1 system-ui, sans-serif;
+  font: inherit;
+  font-weight: 700;
   text-decoration: none;
 }
 
-.pdb-merchant-links .pdb-merchant-icon:is(:hover, :focus-visible) {
-  border-color: currentColor;
+.pdb-merchant-action,
+.pdb-merchant-host .pdb-merchant-fallback {
+  box-sizing: border-box;
+  padding: .25rem .55rem;
+  border: 1px solid #61554a;
+  border-radius: .3rem;
+  background: #3c352e;
+  color: #fff;
+  font: inherit;
+  text-decoration: none;
 }
 
-.pdb-merchant-action {
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  border: 1px solid currentColor;
-  border-radius: .3rem;
-  cursor: pointer;
+.pdb-merchant-action { cursor: pointer; }
+.pdb-merchant-action:is(:disabled, [aria-disabled="true"]) { cursor: default; opacity: .7; }
+
+.pdb-merchant-links :is(.pdb-merchant-icon, .pdb-merchant-action, .pdb-merchant-fallback):hover {
+  background: #51453a;
+  color: #fff;
+}
+
+.pdb-merchant-links :is(a, button):focus-visible {
+  outline: 2px solid #cde46f;
+  outline-offset: 2px;
 }
 
 .pdb-merchant-market {
@@ -72,12 +87,12 @@
   margin: 0;
   padding: .65rem .8rem;
   overflow: visible;
-  border: 1px solid #536e90;
+  border: 1px solid #61554a;
   border-radius: .4rem;
-  background: #223145;
-  color: #eaf3ff;
+  background: #25211e;
+  color: #fff;
   box-shadow: 0 .35rem 1.1rem #0006;
-  font: .875rem/1.4 system-ui, sans-serif;
+  font: inherit;
 }
 
 .pdb-merchant-scrap::before {
@@ -86,9 +101,9 @@
   left: var(--pdb-merchant-arrow);
   width: .55rem;
   height: .55rem;
-  border-top: 1px solid #536e90;
-  border-left: 1px solid #536e90;
-  background: #223145;
+  border-top: 1px solid #61554a;
+  border-left: 1px solid #61554a;
+  background: #25211e;
   content: '';
   transform: translateX(-50%) rotate(45deg);
   pointer-events: none;
@@ -114,28 +129,8 @@
 .pdb-merchant-marketplace-links {
   margin-block: .55rem;
   padding: .4rem .55rem;
-  border-inline-start: 2px solid #536e90;
+  border-inline-start: 2px solid #61554a;
   font-family: inherit;
-}
-
-.pdb-merchant-host :is(.pdb-merchant-fallback, .pdb-merchant-action) {
-  padding: .25rem .45rem;
-  border: 1px solid #536e90;
-  border-radius: .25rem;
-  background: #223145;
-  color: #eaf3ff;
-  font: inherit;
-  text-decoration: none;
-}
-
-.pdb-merchant-host :is(.pdb-merchant-fallback, .pdb-merchant-action):hover {
-  background: #344f70;
-  text-decoration: underline;
-}
-
-.pdb-merchant-host :is(a, button):focus-visible {
-  outline: 2px solid #77b9fa;
-  outline-offset: 2px;
 }
 
 .pdb-merchant-marketplace-actions {
@@ -170,3 +165,15 @@
 
 .pdb-merchant-marketplace-actions .pdb-merchant-icon img { width: 22px; height: 22px; }
 .pdb-merchant-marketplace-actions [hidden] { display: none; }
+
+@media (max-width: 540px) {
+  .pdb-merchant-marketplace-actions {
+    display: flex;
+    margin-block-end: .5rem;
+  }
+
+  .pdb-merchant-marketplace-actions .pdb-merchant-disclosure {
+    position: static;
+    font-size: inherit;
+  }
+}
