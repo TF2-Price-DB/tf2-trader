@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runFixture } from './chromium-fixture.mjs';
 
+const crateReferral = (await readFile(new URL('../utils/parity/crate-referral.js', import.meta.url), 'utf8')).replaceAll('export function', 'function');
 const scripts = await Promise.all(['backpack-tools-runtime', 'merchant-comparison'].map(name =>
   readFile(new URL(`../utils/parity/${name}.js`, import.meta.url), 'utf8').catch(e => { if (e.code !== 'ENOENT') throw e; return ''; })));
 const css = await readFile(new URL('../styles/merchant-comparison.css', import.meta.url), 'utf8')
@@ -27,8 +28,9 @@ function fixture(url, markup, exercise, response = 'throw new Error("Unexpected 
     const links = (root = document) => [...root.querySelectorAll('.pdb-merchant-icon')].map(a => a.href);
     const requests = [];
     window.fetch = async (url, options) => { requests.push([String(url), options.credentials]); ${response} };
+    const crate = ${JSON.stringify(crateReferral)};
     for (const source of ${JSON.stringify(scripts.map(source => source.replace('export {};', ''))).replaceAll('<', '\\u003c')}) {
-      new Function('location', source)({get href() {return route.href;}, get origin() {return route.origin;}, get pathname() {return route.pathname;}});
+      new Function('location', crate + '\\n' + source.replace(/^import .*crate-referral.*$/m, ''))({get href() {return route.href;}, get origin() {return route.origin;}, get pathname() {return route.pathname;}});
     }
     (async () => { await wait(); ${exercise} })().catch(error => report({error: String(error)}));
   </script>`);
@@ -307,4 +309,24 @@ test('Marketplace.TF merchant buttons align before Watch Item and match its heig
     const last = [...document.querySelectorAll('.pdb-merchant-icon, .pdb-merchant-fallback')].at(-1).getBoundingClientRect();
     report({before:last.right < native.left, sameHeight:button.height === native.height, sameTop:button.top === native.top});`);
   assert.deepEqual(result, {before:true,sameHeight:true,sameTop:true});
+});
+
+test('an exact crate SKU gets a disclosed Crate.tf affiliate button without waiting for lookup', async () => {
+  const result = await fixture('https://backpack.tf/stats/Unique/Crate/Tradable/Craftable/72', `
+    <a class="price-box" href="https://marketplace.tf/partneritem?sku=5708%3B6%3Bc72">Partner</a>`, `
+    const link = document.querySelector('a[href^="https://crate.tf/"]');
+    report({href: link?.href ?? null, sponsored: link?.relList.contains('sponsored') ?? false, requests});`);
+  assert.deepEqual(result, {
+    href: 'https://crate.tf/item/5708;6;c72?r=bliss&utm_source=pricedb&utm_medium=referral&utm_campaign=item_links',
+    sponsored: true, requests: [],
+  });
+});
+
+
+test('crate referral keeps modifiers and rejects missing or conflicting series', async () => {
+  const { crateReferralURL } = await import('../utils/parity/crate-referral.js');
+  assert.equal(crateReferralURL('5708;6;uncraftable;c72'), 'https://crate.tf/item/5708;6;uncraftable;c72?r=bliss&utm_source=pricedb&utm_medium=referral&utm_campaign=item_links');
+  for (const sku of ['5021;6', '5708;6;uncraftable', '5708;6;c72;c73', '5708;6;c72?ref=other', '5708;6;c0']) {
+    assert.equal(crateReferralURL(sku), undefined, sku);
+  }
 });

@@ -1,3 +1,4 @@
+import { crateReferralURL } from "./crate-referral.js";
 (async () => {
   'use strict';
   function parseURL(value, base) {
@@ -53,7 +54,7 @@
     try { return decodeURIComponent(match[1]); } catch { return undefined; }
   }
 
-  const marks = new Map([['Mannco Store', 'MC'], ['Skinport', 'SP'], ['Rustskins', 'RS'], ['Merchant.tf', 'MT'], ['Search Tradeit (not an exact match)', 'T↗']]);
+  const marks = new Map([['Crate.tf', 'CT'], ['Mannco Store', 'MC'], ['Skinport', 'SP'], ['Rustskins', 'RS'], ['Merchant.tf', 'MT'], ['Search Tradeit (not an exact match)', 'T↗']]);
 
   function steamName(url) {
     return url?.origin === steam && !url.username && !url.password ? listingName(url.pathname) : undefined;
@@ -184,11 +185,17 @@
       }));
       return exact.size === 1 ? [label, exact.values().next().value] : null;
     }).filter(Boolean);
-    return { name, destinations };
+    return { name, sku, destinations };
   }
 
   function mount(name, anchor, valid, after = true, sku, surface, requiredModifiers) {
     const bar = comparison(name);
+    const direct = bar.querySelector('.pdb-merchant-direct');
+    const addCrate = exact => {
+      const url = crateReferralURL(exact);
+      if (url && !direct.querySelector('[data-merchant="CT"]')) direct.append(link('Crate.tf', url));
+    };
+    addCrate(sku);
     if (surface === 'stats') bar.classList.add('pdb-merchant-stats');
     const external = surface === 'scrap' || surface === 'marketplace';
     let fallback;
@@ -212,11 +219,12 @@
       bar.append(action, status);
       const key = sku ? `sku:${sku}` : `name:${name}:${requiredModifiers?.join(';') ?? ''}`;
       const apply = result => {
-        bar.querySelector('.pdb-merchant-direct').append(...result.destinations.map(([label, url]) => link(label, url)));
+        direct.append(...result.destinations.map(([label, url]) => link(label, url)));
+        addCrate(result.sku);
         if (!name) addTradeit(bar, result.name);
         if (external && document.activeElement === action) (bar.querySelector('.pdb-merchant-icon') ?? fallback).focus();
         action.hidden = true;
-        status.textContent = result.destinations.length ? '' : 'No verified direct links found.';
+        status.textContent = direct.childElementCount ? '' : 'No verified direct links found.';
       };
       async function resolve() {
         clearTimeout(scheduled);

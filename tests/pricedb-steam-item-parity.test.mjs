@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runFixture } from './chromium-fixture.mjs';
 
+const crateReferral = (await readFile(new URL('../utils/parity/crate-referral.js', import.meta.url), 'utf8')).replaceAll('export function', 'function');
+
 async function fixture(files, path, html, setup, checks) {
   const scripts = await Promise.all(files.map(file => readFile(new URL(`../utils/parity/${file}.js`, import.meta.url), 'utf8').catch(e => { if (e.code !== 'ENOENT') throw e; return ''; })));
   return runFixture(`<!doctype html><meta charset=utf-8>${html}
@@ -11,7 +13,7 @@ let page = new URL(${JSON.stringify(path.startsWith("https://") ? path : `https:
 const wait = () => new Promise(resolve => setTimeout(resolve, 100));
 const report = value => document.body.dataset.result = btoa(JSON.stringify(value));
 ${setup}
-new Function('location', ${JSON.stringify(scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems();' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replace(/^import .*steam-items-effects.*$/m, '')).replaceAll('<', '\\u003c')})({
+new Function('location', ${JSON.stringify(crateReferral + "\n" + scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems();' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replace(/^import .*(?:steam-items-effects|crate-referral).*$/gm, '')).replaceAll('<', '\\u003c')})({
   get origin() { return page.origin; }, get pathname() { return page.pathname; }, get href() { return page.href; },
 });
 (async () => { await wait(); ${checks} })().catch(error => report({error: error.message}));

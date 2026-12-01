@@ -1,3 +1,4 @@
+import { crateReferralURL } from "@/utils/parity/crate-referral.js";
 import { priceDBSearchURL } from "@/utils/address-search";
 
 export default defineBackground(() => {
@@ -58,11 +59,15 @@ export default defineBackground(() => {
             // Fall back to the first result if none has one.
             const withSeries = results.find((r: any) => typeof r.sku === "string" && /;c\d+/.test(r.sku));
             const item = withSeries ?? results[0];
+            const normalize = (name: string) => name.replace(/\bSeries\s+(?=#\d)/i, "").trim().toLowerCase();
+            const exact = results.filter(r => typeof r?.name === "string" && normalize(r.name) === normalize(q));
+            const exactCrateSku = data?.data?.hasMore === false && exact.length === 1 && crateReferralURL(exact[0].sku)
+              ? exact[0].sku as string : undefined;
             const price = item.sell ?? item.buy ?? {};
             const keys = typeof price?.keys === "number" ? price.keys : 0;
             const metal = typeof price?.metal === "number" ? price.metal : 0;
             sendResponse(
-              keys === 0 && metal === 0 ? null : { keys, metal, sku: item.sku },
+              keys === 0 && metal === 0 ? null : { keys, metal, sku: item.sku, exactCrateSku },
             );
           })
           .catch(() => sendResponse(null));
