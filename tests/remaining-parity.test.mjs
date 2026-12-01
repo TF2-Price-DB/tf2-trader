@@ -51,3 +51,9 @@ test('listing draft links preserve Steam terms and reject conflicting assets or 
   assert.equal(listingDraftURL(native + '&for_item=440_2_999', 'sell', 'Strasbourg Scholar', { metal: 10.22 }, '123456'), null);
   assert.equal(listingDraftURL(native, 'buy', 'Strasbourg Scholar', { metal: 10.16 }), null);
 });
+
+test('Everyday inventory is the first extension link on Steam profiles', async () => {
+  const profile = await readFile(new URL('../entrypoints/steam-profile.content.ts', import.meta.url), 'utf8');
+  const links = profile.slice(profile.indexOf('const SITES:'));
+  assert.match(links, /= \[\s*\{ label: "everyday.tf", url: `https:\/\/everyday\.tf\/inventory\/\$\{steam64\}`/);
+});

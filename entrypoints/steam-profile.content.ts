@@ -1,3 +1,4 @@
+import "@/styles/steam-profile-links.css";
 import { getSettingsFromBridge } from "@/utils/settings-bridge";
 
 export default defineContentScript({
@@ -262,6 +263,7 @@ function addSidebarLinks(steam64: string) {
   if (!linksContainer) return;
 
   const SITES: { label: string; url: string }[] = [
+    { label: "everyday.tf", url: `https://everyday.tf/inventory/${steam64}` },
     { label: "backpack.tf", url: `https://backpack.tf/u/${steam64}` },
     {
       label: "next.backpack.tf",
@@ -300,7 +302,11 @@ function addSidebarLinks(steam64: string) {
     span.className = "count_link_label";
     span.textContent = site.label;
 
-    a.appendChild(span);
+    const icon = document.createElement("span");
+    icon.className = "tf2trader-site-mark";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = site.label === "next.backpack.tf" ? "N" : site.label[0].toUpperCase();
+    a.append(icon, span);
     wrapper.appendChild(a);
     section.appendChild(wrapper);
   }
