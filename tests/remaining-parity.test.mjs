@@ -67,3 +67,30 @@ test('1 Click selects an available standard key even when the inventory contains
   assert.equal(pickListingItem(items, key, '3')?.id, '3');
   assert.equal(pickListingItem(items.map(item => ({...item, name:'Strange Soda Cap'})), 'Strange Soda Cap', null), undefined);
 });
+
+test('selling listing prefers its exact asset and replaces a stale asset only with one identical commodity', async () => {
+  const { pickListingItem, readListingDraft } = await import('../utils/listing-draft.ts');
+  const name = 'Mann Co. Supply Crate Key';
+  const draft = readListingDraft(new URLSearchParams({partner:'123', for_item:'440_2_98', listing_intent:'1', listing_item_name:name, listing_currencies_metal:'71.77'}));
+  const keys = [{id:'1',name,commodity:true},{id:'2',name,commodity:true},{id:'98',name,commodity:true}];
+  assert.equal(pickListingItem(keys, name, draft.assetId)?.id, '98');
+  assert.equal(pickListingItem(keys.slice(0, 2), name, draft.assetId)?.id, '1');
+  assert.equal(pickListingItem([...keys.slice(0,2), {id:'98',name:'Tour of Duty Ticket',commodity:true}], name, draft.assetId), undefined);
+  assert.equal(pickListingItem([{id:'1',name:'Strange Soda Cap'}], 'Strange Soda Cap', draft.assetId), undefined);
+  const crates = ['1','2'].map(id => ({id,name:'Mayflower Cosmetic Case #102',commodity:true}));
+  assert.equal(pickListingItem(crates, crates[0].name, null)?.id, '1');
+});
+
+test('Next order without the legacy intent icon uses its order-column heading and preserves the native Steam link', async () => {
+  const { runFixture } = await import('./chromium-fixture.mjs');
+  const { stripTypeScriptTypes } = await import('node:module');
+  const draft = await readFile(new URL('../utils/listing-draft.ts', import.meta.url), 'utf8');
+  const backpack = await readFile(new URL('../utils/backpack.ts', import.meta.url), 'utf8');
+  const source = stripTypeScriptTypes(`${draft}\n${backpack}`.replace(/^import .*$/gm, '').replace(/^export /gm, ''));
+  const result = await runFixture(`<section><h2>Buy Orders <small>89 in demand</small></h2><div class="listing"><div class="item"><span class="item__price">71.77 ref</span></div><div class="listing__details__header"><strong>Mann Co. Supply Crate Key</strong><a id="trade" href="https://steamcommunity.com/tradeoffer/new/?partner=123&token=Fixture" aria-label="Trade">⇄</a></div></div></section><script>
+  new Function('location', ${JSON.stringify(source + '\nprocessListings();')})({hostname:'next.backpack.tf',origin:'https://next.backpack.tf'});
+  const link = document.querySelector('.pdb-listing-draft');
+  document.body.dataset.result = btoa(JSON.stringify({intent:link && new URL(link.href).searchParams.get('listing_intent'), name:link && new URL(link.href).searchParams.get('listing_item_name'), after:link?.previousElementSibling?.id ?? null, native:trade.getAttribute('href')}));
+  </script>`);
+  assert.deepEqual(result, {intent:'0', name:'Mann Co. Supply Crate Key', after:'trade', native:'https://steamcommunity.com/tradeoffer/new/?partner=123&token=Fixture'});
+});

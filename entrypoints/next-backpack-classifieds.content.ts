@@ -3,21 +3,18 @@ import { debounce } from "@/utils";
 import { getSettings } from "@/utils/settings";
 
 export default defineContentScript({
-  matches: ["*://next.backpack.tf/classifieds*"],
+  matches: ["https://next.backpack.tf/*"],
 
   async main() {
-    const settings = await getSettings();
-    if (!settings.sites.nextBackpackClassifieds) return;
+    const { sites } = await getSettings();
+    if (!sites.nextBackpackClassifieds && !sites.nextBackpackStats) return;
 
-    const contentWrapper =
-      document.querySelector(".main-content") || document.body;
-    const observer = new MutationObserver(debounce(processListings, 300));
-
-    observer.observe(contentWrapper, {
-      childList: true,
-      subtree: true,
-    });
-
-    processListings();
+    const update = () => {
+      if ((/^\/stats(?:\/|$)/.test(location.pathname) && sites.nextBackpackStats) ||
+          (/^\/classifieds(?:\/|$)/.test(location.pathname) && sites.nextBackpackClassifieds)) processListings();
+    };
+    const observer = new MutationObserver(debounce(update, 120));
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+    update();
   },
 });

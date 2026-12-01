@@ -80,28 +80,41 @@ const stringToCurrencies = (str: string | undefined): Currencies | null => {
   return Object.keys(currencies).length === 0 ? null : currencies;
 };
 
+function nextOrderIntent(listing: HTMLElement, header: Element | null) {
+  const sell = header?.querySelector(".text-sell");
+  const buy = header?.querySelector(".text-buy");
+  if (sell || buy) return sell && buy ? null : sell ? "sell" : "buy";
+  for (let parent = listing.parentElement, depth = 0; parent && depth < 5; parent = parent.parentElement, depth++) {
+    const headings = [...parent.querySelectorAll("h2, h3, h4, .card__header__title")]
+      .filter(node => !node.closest(".listing") && /^(Buy|Sell) Orders\b/i.test(node.textContent.trim()));
+    const intents = new Set(headings.map(node => /^Buy/i.test(node.textContent.trim()) ? "buy" : "sell"));
+    if (intents.size) return intents.size === 1 ? intents.values().next().value ?? null : null;
+  }
+  return null;
+}
+
 export const processListings = () => {
   const isNext = location.hostname === "next.backpack.tf";
   for (const listing of document.querySelectorAll<HTMLElement>(".listing")) {
     const current = listing.querySelector<HTMLAnchorElement>(".pdb-listing-draft");
     const actions = listing.querySelector(isNext ? ".listing__details__actions" : ".listing-buttons");
-    const native = actions && [...actions.querySelectorAll<HTMLAnchorElement>("a[href]:not(.pdb-listing-draft)")].find(link => {
+    const native = [...(actions ?? (isNext ? listing : null))?.querySelectorAll<HTMLAnchorElement>("a[href]:not(.pdb-listing-draft)") ?? []].find(link => {
       const target = URL.parse(link.href);
       return target?.origin === "https://steamcommunity.com" && /^\/tradeoffer\/new\/?$/.test(target.pathname);
     });
     const item = listing.querySelector<HTMLElement>(".item");
     const header = listing.querySelector(isNext ? ".listing__details__header" : ".listing-title h5");
-    const intent = isNext ? header?.querySelector(".text-sell") ? "sell" : header?.querySelector(".text-buy") ? "buy" : null : item?.dataset.listing_intent ?? null;
+    const intent = isNext ? nextOrderIntent(listing, header) : item?.dataset.listing_intent ?? null;
     const title = header?.cloneNode(true) as HTMLElement | undefined;
-    title?.querySelectorAll(".text-sell, .text-buy, svg, small").forEach(node => node.remove());
+    title?.querySelectorAll(".text-sell, .text-buy, svg, small, .listing__details__actions, .pdb-listing-draft, a[href*='steamcommunity.com/tradeoffer/']").forEach(node => node.remove());
     const name = (title?.textContent?.trim() || item?.dataset.item_name || item?.dataset.name || "").replace(/\s+/g, " ");
-    const price = (isNext ? listing.querySelector(".item__price")?.textContent : item?.dataset.listing_price) ?? "";
+    const price = (isNext ? listing.querySelector(".item__price")?.textContent || item?.dataset.listing_price : item?.dataset.listing_price) ?? "";
     const amounts = stringToCurrencies(price.trim());
     const assets = new Set([...listing.querySelectorAll<HTMLAnchorElement>('a[href*="/classifieds/440_"]')]
       .map(link => URL.parse(link.href)).filter(url => url?.origin === location.origin)
       .map(url => /^\/classifieds\/440_(\d+)\/?$/.exec(url!.pathname)?.[1]).filter(Boolean));
     if (!isNext && item?.dataset.id && /^\d+$/.test(item.dataset.id)) assets.add(item.dataset.id);
-    const url = native && amounts && assets.size <= 1 && listingDraftURL(native.href, intent, name, amounts, assets.values().next().value);
+    const url = native && amounts && (intent === "buy" || assets.size <= 1) && listingDraftURL(native.href, intent, name, amounts, assets.values().next().value);
     if (!url) { current?.remove(); continue; }
     url.searchParams.set("listing_prepare", "1");
     if (current?.href === url.href && current.previousElementSibling === native) continue;

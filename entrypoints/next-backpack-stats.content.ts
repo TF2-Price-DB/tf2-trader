@@ -1,4 +1,3 @@
-import { processListings } from "@/utils/backpack";
 import { getSettings } from "@/utils/settings";
 import { TAG_TO_QUALITY } from "@/utils/data";
 
@@ -93,12 +92,10 @@ export default defineContentScript({
 
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        processListings();
         tryInsertAutobotButton();
       }, 300);
     });
 
-    processListings();
     observer.observe(document.body, {
       childList: true,
       subtree: true,

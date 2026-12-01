@@ -111,6 +111,7 @@ export interface ParsedItem {
   id: string;
   name: string;
   uncraftable?: boolean;
+  commodity?: boolean;
 }
 
 // ---------------------------------------------------------------------------

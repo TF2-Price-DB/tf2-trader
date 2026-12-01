@@ -91,19 +91,28 @@ export default defineContentScript({
     async function fetchInventory(
       steamId: string,
     ): Promise<{ items: ParsedItem[]; rgMap: Record<string, SteamRgEntry> }> {
-      const url = `https://steamcommunity.com/inventory/${steamId}/440/2?count=2000&l=english`;
-      let body: any;
-
+      const url = new URL(`https://steamcommunity.com/inventory/${steamId}/440/2?count=2000&l=english`);
+      const assets: any[] = [], descriptions: any[] = [];
+      const cursors = new Set<string>();
       try {
-        const res = await fetch(url);
-        if (!res.ok) throw res.status;
-        body = await res.json();
+        for (let page = 0; ; page++) {
+          const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+          if (!res.ok) throw res.status;
+          const body = await res.json();
+          assets.push(...(body.assets ?? []));
+          descriptions.push(...(body.descriptions ?? []));
+          if (!body.more_items || body.more_items === '0') break;
+          const cursor = body.last_assetid;
+          if (page >= 5 || !validAsset(cursor) || cursors.has(cursor)) throw new Error("Steam inventory pagination did not finish");
+          cursors.add(cursor);
+          url.searchParams.set("start_assetid", cursor);
+        }
       } catch (err) {
         throwError(`Could not fetch inventory: ${err}`);
       }
 
       const descMap: Record<string, any> = {};
-      for (const desc of body.descriptions ?? []) {
+      for (const desc of descriptions) {
         const key = `${desc.classid}_${desc.instanceid ?? "0"}`;
         descMap[key] = desc;
       }
@@ -111,12 +120,12 @@ export default defineContentScript({
       const items: ParsedItem[] = [];
       const rgMap: Record<string, SteamRgEntry> = {};
 
-      for (const asset of body.assets ?? []) {
+      for (const asset of assets) {
         const key = `${asset.classid}_${asset.instanceid ?? "0"}`;
         const desc = descMap[key] ?? {};
         const id = asset.assetid;
         if (!validAsset(id) || rgMap[id] || Number(asset.amount ?? 1) !== 1 || Number(desc.tradable) !== 1) continue;
-        items.push({ id, name: nameFromDescription(desc),
+        items.push({ id, name: nameFromDescription(desc), commodity: Number(desc.commodity) === 1,
           uncraftable: Array.isArray(desc.descriptions) && desc.descriptions.some((line: { value?: string }) => /not usable in crafting/i.test(line.value ?? "")),
         });
         // Build a Steam-compatible rgInventory entry.
@@ -302,6 +311,7 @@ export default defineContentScript({
         }
 
         const itemsToGive: ReturnType<typeof toTradeItem>[] = [];
+        let substituted = false;
         const itemsToReceive: ReturnType<typeof toTradeItem>[] = [];
 
         if (intent === "1") {
@@ -310,6 +320,7 @@ export default defineContentScript({
           if (!listedItem) {
             throwError("The exact listing item could not be verified in the partner's inventory.");
           }
+          substituted = Boolean(forItem && listedItem.id !== forItem);
           itemsToReceive.push(toTradeItem(listedItem.id));
 
           // Add our currency — skip items already in pending sent offers
@@ -513,7 +524,9 @@ export default defineContentScript({
         const ids = [...itemsToGive, ...itemsToReceive].map(item => item.assetid);
         if (new Set(ids).size !== ids.length) throwError("Duplicate assets in draft.");
         applyDraft(current, itemsToGive, itemsToReceive, () => win2.RefreshTradeStatus(current, true));
-        feedback.textContent = "Draft ready. Review both sides and send it yourself in Steam.";
+        feedback.textContent = substituted
+          ? "The listed asset was unavailable. Draft uses one identical commodity instead. Review both sides before sending."
+          : "Draft ready. Review both sides and send it yourself in Steam.";
       } catch (error) {
         feedback.textContent = error instanceof Error ? error.message : "Could not prepare the draft. Review it in Steam.";
         prepare.disabled = false;

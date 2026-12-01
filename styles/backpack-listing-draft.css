@@ -1,4 +1,4 @@
-.listing :is(.listing-buttons, .listing__details__actions) .pdb-listing-draft {
+.listing .pdb-listing-draft {
   display: inline-grid;
   place-items: center;
   vertical-align: middle;
@@ -9,7 +9,7 @@
   color: #fff;
   text-decoration: none;
 }
-.listing :is(.listing-buttons, .listing__details__actions) .pdb-listing-draft:hover {
+.listing .pdb-listing-draft:hover {
   background: #215d88;
   color: #fff;
 }

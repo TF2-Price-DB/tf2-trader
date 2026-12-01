@@ -40,13 +40,17 @@ export function listingDraftURL(href: string, intent: string | null, name: strin
 
 const standardKey = "Mann Co. Supply Crate Key";
 
-export function pickListingItem<T extends { id: string; name: string; uncraftable?: boolean }>(
+export function pickListingItem<T extends { id: string; name: string; uncraftable?: boolean; commodity?: boolean }>(
   items: T[], name: string, assetId: string | null, locked: ReadonlySet<string> = new Set(),
 ): T | undefined {
-  const matches = items.filter(item => !locked.has(item.id) &&
-    (!assetId || item.id === assetId) && (!name || item.name === name) &&
-    (name !== standardKey || !item.uncraftable));
-  return matches.length === 1 || (!assetId && name === standardKey) ? matches[0] : undefined;
+  const eligible = (item: T) => !locked.has(item.id) && (!name || item.name === name) &&
+    (name !== standardKey || !item.uncraftable);
+  const exact = assetId && items.find(item => item.id === assetId);
+  if (exact) return eligible(exact) ? exact : undefined;
+  if (!name) return;
+  const matches = items.filter(eligible);
+  if (!assetId && matches.length === 1) return matches[0];
+  return matches.find(item => !item.uncraftable && (name === standardKey || item.commodity));
 }
 
 export function validAsset(id: string) {
