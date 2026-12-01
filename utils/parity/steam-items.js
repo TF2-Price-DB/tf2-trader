@@ -473,7 +473,11 @@ export function mountSteamItems({ decorate = true } = {}) {
         item = menuTrigger?.isConnected && describe(menuTrigger.parentElement?.rgItem);
         inspect = findInspect(visible);
       }
-      if (!item || !visible) { price?.remove(); crateLink?.remove(); return; }
+      if (!item || !visible || (kind === 'inventory' && visible.querySelector('#pricedb-btn'))) {
+        price?.remove();
+        crateLink?.remove();
+        return;
+      }
       const search = item.effect ? `${item.effect} ${item.name.replace(/^(Strange )?Unusual /, '$1')}` : item.name;
       const url = item.sku ? `https://pricedb.io/item/${encodeURIComponent(item.sku)}` :
         `https://pricedb.io/search?${new URLSearchParams({ q: search })}`;

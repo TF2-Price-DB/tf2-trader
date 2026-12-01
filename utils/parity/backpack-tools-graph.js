@@ -43,7 +43,10 @@
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.textContent = 'Open chart on PriceDB.io';
-    panel.append(toggle, link);
+    const controls = document.createElement('div');
+    controls.className = 'pdb-graph-controls';
+    controls.append(toggle, link);
+    panel.append(controls);
     let frame;
     function update(show) {
       if (show && !frame) {
