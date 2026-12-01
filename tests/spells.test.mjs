@@ -120,3 +120,13 @@ test('Classic sale displays a glow for known spell badges but not for seller tex
     return [getComputedStyle(known).boxShadow !== 'none', getComputedStyle(plain).boxShadow !== 'none'];
   `), [true, false]);
 });
+
+test('Everyday inventory uses the spell from the card’s linked detail panel', async () => {
+  assert.deepEqual(await spells('https://everyday.tf/inventory/76561198083901668', `
+    <div class="inventory-item-card"><div><div id="spelled" data-item-border-color="#cf6a32"></div><button interestfor="details" commandfor="details">Details</button></div></div>
+    <div class="inventory-item-card"><div id="plain" data-item-border-color="#cf6a32"></div></div>
+    <div id="details" popover="hint"><section aria-label="Item attributes"><span><svg></svg>Exorcism</span></section></div>`, `
+    await pause();
+    return [outlined('spelled'), outlined('plain')];
+  `), [true, false]);
+});

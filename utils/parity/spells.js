@@ -24,7 +24,7 @@
     }
     return '';
   }
-  const everydayRows = '[data-classifieds-order]';
+  const everydayRows = '[data-classifieds-order], .inventory-item-card';
   const intentAttrs = ['data-listing_intent', 'data-listing-intent', 'data-intent'];
   const intentSelector = intentAttrs.map(name => `.listing-item [${name}]`).join(', ');
   const intent = element => element && intentAttrs.map(name => element.getAttribute(name)).find(value => value !== null);
@@ -254,7 +254,7 @@
     updateControls();
     flags = {
       outlines: isBackpack ? /^\/(?:profiles?|id|stats|classifieds|item|inventory|backpack|overview)(?:\/|$)/.test(key)
-        : /^\/(?:listings|classifieds)(?:\/|$)/.test(key),
+        : /^\/(?:listings|classifieds|inventory)(?:\/|$)/.test(key),
       buyOrders: isBackpack && /^\/(?:stats|classifieds)(?:\/|$)/.test(key),
     };
     if (flags.outlines) enqueue(document.body);
