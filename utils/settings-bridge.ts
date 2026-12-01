@@ -29,3 +29,21 @@ export function getSettingsFromBridge(
     window.postMessage({ type: "tf2trader_settings_request", id }, "*");
   });
 }
+
+export function loadSteamEffects(): Promise<unknown> {
+  return new Promise(resolve => {
+    const id = crypto.randomUUID();
+    const finish = (result: unknown) => {
+      clearTimeout(timer);
+      window.removeEventListener("message", handler);
+      resolve(result);
+    };
+    const handler = (e: MessageEvent) => {
+      if (e.source === window && e.origin === location.origin &&
+          e.data?.type === "tf2trader_steam_effects_response" && e.data.id === id) finish(e.data.result);
+    };
+    const timer = setTimeout(() => finish(null), 5000);
+    window.addEventListener("message", handler);
+    window.postMessage({ type: "tf2trader_steam_effects_request", id }, location.origin);
+  });
+}

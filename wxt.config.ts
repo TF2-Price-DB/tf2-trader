@@ -19,6 +19,6 @@ export default defineConfig({
       },
     } : {}),
     permissions: ["storage"],
-    host_permissions: ["https://pricedb.io/*"],
+    host_permissions: ["https://pricedb.io/*", "https://sku.pricedb.io/*"],
   }),
 });

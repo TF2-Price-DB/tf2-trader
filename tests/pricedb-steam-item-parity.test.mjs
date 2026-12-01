@@ -14,7 +14,7 @@ let page = new URL(${JSON.stringify(path.startsWith("https://") ? path : `https:
 const wait = () => new Promise(resolve => setTimeout(resolve, 100));
 const report = value => document.body.dataset.result = btoa(JSON.stringify(value));
 ${setup}
-new Function('location', 'siteIcons', ${JSON.stringify(crateReferral + "\n" + scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems();' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replace(/^import .*(?:steam-items-effects|crate-referral|site-icons).*$/gm, '')).replaceAll('<', '\\u003c')})({
+new Function('location', 'siteIcons', ${JSON.stringify(crateReferral + "\n" + scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems(window.effectFixtureOptions);' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replaceAll('export function', 'function').replace(/^import .*(?:steam-items-effects|crate-referral|site-icons).*$/gm, '')).replaceAll('<', '\\u003c')})({
   get origin() { return page.origin; }, get pathname() { return page.pathname; }, get href() { return page.href; },
 }, ${JSON.stringify(files.includes('merchant-comparison') ? fixtureSiteIcons : {})});
 (async () => { await wait(); ${checks} })().catch(error => report({error: error.message}));
@@ -378,4 +378,20 @@ test('modern market effect previews mount outside a React card without a semanti
 const root = document.querySelector('[data-react-nav-root]');
 report({ outside: !!root.nextElementSibling?.querySelector('.pdb-item-effect'), inside: !!root.querySelector('.pdb-item-effect') });
 `), { outside: true, inside: false });
+});
+
+test('an already-rendered Steam effect badge upgrades after the background map arrives', async () => {
+  const result = await fixture(items, '/id/a/', '<div class="item_showcase_item" data-economy-item="classinfo/440/12/34" id="tile"></div>', `
+    let provide;
+    window.effectFixtureOptions = { loadEffects: () => new Promise(resolve => { provide = resolve; }) };
+    tile.rgItem = ${JSON.stringify(sample)};
+    tile.rgItem.descriptions = [{color:'ffd700', value:'★ Unusual Effect: Fixture Unusual Effect'}];
+  `, `
+    const before = [...tile.querySelectorAll('.pdb-item-badge')].find(badge => badge.title === 'Unusual effect: Fixture Unusual Effect')?.tagName;
+    provide([['Fixture Unusual Effect', 9001]]);
+    await wait();
+    const after = tile.querySelector('.pdb-item-effect')?.tagName;
+    report({before, after});
+  `);
+  assert.deepEqual(result, {before:'SPAN', after:'BUTTON'});
 });

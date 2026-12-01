@@ -1,6 +1,7 @@
 import { crateReferralURL, steamCrateSeries } from "./crate-referral.js";
-import { pdbSteamEffectIds } from "./steam-items-effects.js";
-export function mountSteamItems({ decorate = true } = {}) {
+import { effectEntries, pdbSteamEffectIds } from "./steam-items-effects.js";
+/** @param {{ decorate?: boolean, loadEffects?: () => Promise<unknown> }} [options] */
+export function mountSteamItems({ decorate = true, loadEffects = undefined } = {}) {
   if (location.origin !== 'https://steamcommunity.com') return;
 
   const selectors = {
@@ -15,6 +16,7 @@ export function mountSteamItems({ decorate = true } = {}) {
   const showcaseSlot = '.profile_customization .showcase_slot.item_showcase_item';
   let mounted;
   let currentPath;
+  let effects = pdbSteamEffectIds, refreshEffects, requestedEffects;
 
   function route(path) {
     if (/^\/market\/listings\/440\/[^/]+(?:\/[^/]+)?\/?$/.test(path)) return 'market';
@@ -36,7 +38,7 @@ export function mountSteamItems({ decorate = true } = {}) {
       if (color === '7d6d00' && Number(item.commodity) === 1 && !uncraft && !effect && !strange && Number(item.tradable) !== 0) return knownSkus.get(name);
       return;
     }
-    const unusual = pdbSteamEffectIds.get(effect);
+    const unusual = effects.get(effect);
     if ((Number(quality) === 5 && !unusual) || (effect && !unusual)) return;
     const modifiers = [];
     const series = steamCrateSeries(item);
@@ -63,7 +65,7 @@ export function mountSteamItems({ decorate = true } = {}) {
     if (!json) return;
     try {
       const raw = JSON.parse(json);
-      if (`${raw.classid}/${raw.instanceid ?? 0}` === key) return describe(raw);
+      if (`${raw.classid}/${raw.instanceid ?? 0}` === key && describe(raw)) return raw;
     } catch { /* Steam returned no usable item metadata. */ }
   }
 
@@ -228,7 +230,7 @@ export function mountSteamItems({ decorate = true } = {}) {
     if (item.spelled) node.append(spellIcon());
     if (item.effect) {
       const title = `Unusual effect: ${item.effect}`;
-      const id = pdbSteamEffectIds.get(item.effect);
+      const id = effects.get(item.effect);
       const badge = id ? button('pdb-item-badge pdb-item-effect', 'U', title,
         opener => effectPreview(item.effect, id, opener)) : element('span', 'pdb-item-badge', 'U');
       badge.title = title;
@@ -403,14 +405,14 @@ export function mountSteamItems({ decorate = true } = {}) {
       const eligible = tile.matches(selector);
       const key = hoverKey(tile);
       const item = !eligible ? undefined : kind === 'market' ? marketItem(tile) :
-        kind === 'inventory' || kind === 'editor' ? inventoryItem(tile) : key ? describe(tile.rgItem, 440) ?? cache.get(key) : undefined;
+        kind === 'inventory' || kind === 'editor' ? inventoryItem(tile) : key ? describe(tile.rgItem, 440) ?? describe(cache.get(key)) : undefined;
       if (kind === 'profile') {
         if (!item) queueShowcase(tile, key);
         updateRender(tile, key, item);
       }
       const host = kind === 'market' ? tile.querySelector('.market_listing_item_img_container') : tile;
       const link = host?.closest('a,button');
-      const signature = JSON.stringify(item);
+      const signature = JSON.stringify([item, effects.get(item?.effect)]);
       if (previous && previous.signature === signature && previous.host === host && previous.nodes.every(node => node.isConnected)) return;
       previous?.nodes.forEach(node => node.remove());
       tiles.delete(tile);
@@ -600,6 +602,11 @@ export function mountSteamItems({ decorate = true } = {}) {
     observer.observe(document.body, { subtree: true, childList: true, characterData: kind === 'market',
       attributes: true, attributeFilter: ['id', 'class', 'data-economy-item', 'href', 'src', 'style'] });
     if (decorate) walk(document.body);
+    refreshEffects = () => {
+      marketPanel?.remove();
+      if (decorate) walk(document.body);
+      if (selected || menuTrigger) schedulePrice();
+    };
 
     for (const event of ['pointerover', 'focusin', 'click']) {
       document.addEventListener(event, e => {
@@ -643,8 +650,18 @@ export function mountSteamItems({ decorate = true } = {}) {
     if (currentPath === location.pathname) return;
     currentPath = location.pathname;
     mounted?.();
+    refreshEffects = undefined;
     const kind = route(currentPath);
     mounted = kind && mount(kind);
+    if (mounted && loadEffects && !requestedEffects) {
+      requestedEffects = true;
+      void Promise.resolve().then(loadEffects).then(result => {
+        const entries = effectEntries(result);
+        if (!entries?.some(([name, id]) => effects.get(name) !== id)) return;
+        effects = new Map([...pdbSteamEffectIds, ...entries]);
+        refreshEffects?.();
+      }).catch(() => {});
+    }
   }
 
   window.addEventListener('popstate', refresh);

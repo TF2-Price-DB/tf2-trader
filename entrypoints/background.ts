@@ -1,7 +1,13 @@
 import { crateReferralURL } from "@/utils/parity/crate-referral.js";
+import { createEffectCache } from "@/utils/parity/steam-items-effects.js";
 import { priceDBSearchURL } from "@/utils/address-search";
 
 export default defineBackground(() => {
+  const effectCacheKey = "pdbSteamEffectsV1";
+  const getSteamEffects = createEffectCache({
+    load: async () => (await browser.storage.local.get(effectCacheKey))[effectCacheKey],
+    save: (value: unknown) => browser.storage.local.set({ [effectCacheKey]: value }),
+  });
   browser.omnibox?.setDefaultSuggestion({ description: "Search TF2 item prices on PriceDB" });
   browser.omnibox?.onInputEntered.addListener((text, disposition) => {
     const url = priceDBSearchURL(text);
@@ -25,6 +31,11 @@ export default defineBackground(() => {
       sendResponse: (r: unknown) => void,
     ) => {
       const msg = message as { type?: string; sku?: string; query?: string; baseSku?: string };
+
+      if (msg?.type === "pricedb_steam_effects") {
+        void getSteamEffects().then(sendResponse, () => sendResponse(null));
+        return true;
+      }
 
       if (msg?.type === "pricedb_fetch" && msg.sku) {
         fetch(`https://pricedb.io/api/item/${encodeURIComponent(msg.sku)}`)

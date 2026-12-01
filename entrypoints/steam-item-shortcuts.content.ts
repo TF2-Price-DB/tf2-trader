@@ -1,5 +1,5 @@
 import "@/styles/steam-items-pricedb-parity.css";
-import { getSettingsFromBridge } from "@/utils/settings-bridge";
+import { getSettingsFromBridge, loadSteamEffects } from "@/utils/settings-bridge";
 import { mountSteamItems } from "@/utils/parity/steam-items.js";
 
 export default defineContentScript({
@@ -12,6 +12,6 @@ export default defineContentScript({
     const profile = /^\/(?:id|profiles)\/[^/]+\/?$/.test(path);
     const enabled = path.startsWith("/tradeoffer/") ? sites.steamTradeOffer
       : /\/inventory\/?$/.test(path) ? sites.steamInventory : profile && sites.steamProfile;
-    if (enabled) mountSteamItems({ decorate: profile });
+    if (enabled) mountSteamItems({ decorate: profile, loadEffects: loadSteamEffects });
   },
 });
