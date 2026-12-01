@@ -57,3 +57,13 @@ test('Everyday inventory is the first extension link on Steam profiles', async (
   const links = profile.slice(profile.indexOf('const SITES:'));
   assert.match(links, /= \[\s*\{ label: "everyday.tf", url: `https:\/\/everyday\.tf\/inventory\/\$\{steam64\}`/);
 });
+
+test('1 Click selects an available standard key even when the inventory contains duplicates', async () => {
+  const { pickListingItem } = await import('../utils/listing-draft.ts');
+  const key = 'Mann Co. Supply Crate Key';
+  const items = [{id:'1', name:key}, {id:'2', name:key}, {id:'3', name:key}, {id:'4', name:key, uncraftable:true}];
+  assert.equal(pickListingItem?.(items, key, null, new Set(['1']))?.id, '2');
+  assert.equal(pickListingItem(items, key, '4'), undefined);
+  assert.equal(pickListingItem(items, key, '3')?.id, '3');
+  assert.equal(pickListingItem(items.map(item => ({...item, name:'Strange Soda Cap'})), 'Strange Soda Cap', null), undefined);
+});

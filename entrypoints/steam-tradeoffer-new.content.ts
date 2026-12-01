@@ -1,5 +1,5 @@
 import "@/styles/listing-draft.css";
-import { applyDraft, canPrepareDraft, readListingDraft, validAsset } from "@/utils/listing-draft";
+import { applyDraft, canPrepareDraft, pickListingItem, readListingDraft, validAsset } from "@/utils/listing-draft";
 import { pickExactMetal } from "@/utils/trade-parity";
 import { startLiveValuePanel } from "@/utils/trade-panel";
 import { getSettingsFromBridge } from "@/utils/settings-bridge";
@@ -306,11 +306,11 @@ export default defineContentScript({
 
         if (intent === "1") {
           // Sell listing — they are selling, we are buying their item
-          const matches = theirInventory.filter(item => forItem ? item.id === forItem : item.name === normalizeName(itemName ?? ""));
-          if (matches.length !== 1 || (itemName && forItem && matches[0].name !== normalizeName(itemName))) {
+          const listedItem = pickListingItem(theirInventory, normalizeName(itemName ?? ""), forItem);
+          if (!listedItem) {
             throwError("The exact listing item could not be verified in the partner's inventory.");
           }
-          itemsToReceive.push(toTradeItem(matches[0].id));
+          itemsToReceive.push(toTradeItem(listedItem.id));
 
           // Add our currency — skip items already in pending sent offers
           const currencyItems = pickCurrencyItems(
@@ -330,9 +330,9 @@ export default defineContentScript({
           currencyItems.forEach((i) => itemsToGive.push(toTradeItem(i.id)));
         } else if (intent === "0") {
           // Buy listing — they are buying, we are selling our item + receiving currency
-          const matches = myInventory.filter(item => !lockedAssetIds.has(item.id) && item.name === normalizeName(itemName ?? ""));
-          if (matches.length !== 1) throwError("No unique unlocked item matches this listing. Select it manually in Steam.");
-          itemsToGive.push(toTradeItem(matches[0].id));
+          const listedItem = pickListingItem(myInventory, normalizeName(itemName ?? ""), null, lockedAssetIds);
+          if (!listedItem) throwError("No unique unlocked item matches this listing. Select it manually in Steam.");
+          itemsToGive.push(toTradeItem(listedItem.id));
 
           // Add their currency
           const currencyItems = pickCurrencyItems(

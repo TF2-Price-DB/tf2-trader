@@ -1,0 +1,17 @@
+.listing :is(.listing-buttons, .listing__details__actions) .pdb-listing-draft {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  min-width: 1.75em;
+  padding-inline: .3em;
+  background: #2873a4;
+  border-color: #205e87;
+  color: #fff;
+  text-decoration: none;
+}
+.listing :is(.listing-buttons, .listing__details__actions) .pdb-listing-draft:hover {
+  background: #215d88;
+  color: #fff;
+}
+.pdb-listing-draft svg { width: 1em; height: 1em; fill: currentColor; }
+.pdb-listing-draft:focus-visible { outline: 2px solid #71caff; outline-offset: 2px; }

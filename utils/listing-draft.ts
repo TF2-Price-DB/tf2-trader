@@ -38,6 +38,17 @@ export function listingDraftURL(href: string, intent: string | null, name: strin
   return readListingDraft(params) ? url : null;
 }
 
+const standardKey = "Mann Co. Supply Crate Key";
+
+export function pickListingItem<T extends { id: string; name: string; uncraftable?: boolean }>(
+  items: T[], name: string, assetId: string | null, locked: ReadonlySet<string> = new Set(),
+): T | undefined {
+  const matches = items.filter(item => !locked.has(item.id) &&
+    (!assetId || item.id === assetId) && (!name || item.name === name) &&
+    (name !== standardKey || !item.uncraftable));
+  return matches.length === 1 || (!assetId && name === standardKey) ? matches[0] : undefined;
+}
+
 export function validAsset(id: string) {
   return typeof id === "string" && asset.test(id) && BigInt(id) <= 18446744073709551615n;
 }

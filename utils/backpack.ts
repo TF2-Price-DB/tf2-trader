@@ -1,3 +1,4 @@
+import "@/styles/backpack-listing-draft.css";
 import { listingDraftURL } from "./listing-draft";
 import { Currencies } from "@/types";
 
@@ -110,8 +111,17 @@ export const processListings = () => {
     link.target = "_blank";
     link.rel = "noopener";
     link.referrerPolicy = "origin";
-    link.title = "Prepare this listing on Steam (does not send)";
-    link.textContent = "Prepare offer";
+    link.title = "1 Click";
+    link.setAttribute("aria-label", "1 Click — prepare Steam offer without sending");
+    if (!link.firstChild) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      svg.setAttribute("aria-hidden", "true");
+      const bolt = document.createElementNS(svg.namespaceURI, "path");
+      bolt.setAttribute("d", "M8 1 4 9h3l-1 6 6-9H9l2-5z");
+      svg.append(bolt);
+      link.append(svg);
+    }
     native.after(link);
   }
 };
