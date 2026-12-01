@@ -50,8 +50,8 @@
 
 .pdb-item-badge,
 .pdb-item-close {
-  background: #3c352e;
-  border: 1px solid #61554a;
+  background: #2d2d2d;
+  border: 1px solid #515151;
   border-radius: 0.375rem;
   color: #fff;
   padding: 0 0.18rem;
@@ -74,22 +74,22 @@ button.pdb-item-badge,
 }
 
 .pdb-merchant-panel a {
-  color: #cde46f;
+  color: #67d45e;
   text-decoration: underline;
 }
 
 .pdb-item-price {
   display: inline-block;
   margin-block: 0.5rem;
-  background: #3c352e;
-  border: 1px solid #61554a;
+  background: #2d2d2d;
+  border: 1px solid #515151;
   border-radius: 0.375rem;
   padding: 0.125rem 0.4rem;
   color: #fff;
-  text-decoration: underline;
+  text-decoration: none;
 }
 
-.pdb-item-price:hover { background: #51453a; color: #fff; }
+.pdb-item-price:hover { background: #323e31; color: #fff; }
 
 .pdb-item-price-adjacent { margin-inline: 0.5rem; }
 #trade_action_popup .pdb-item-price { display: block; }
@@ -97,9 +97,9 @@ button.pdb-item-badge,
 .pdb-item-preview,
 .pdb-merchant-panel,
 .pdb-market-variants {
-  background: #25211e;
+  background: #242424;
   color: #fff;
-  border: 1px solid #61554a;
+  border: 1px solid #515151;
   border-radius: 0.5rem;
   padding: 0.5rem 0.75rem;
   font-family: inherit;
@@ -119,7 +119,7 @@ button.pdb-item-badge,
 .pdb-item-preview .pdb-item-close { padding: .3rem .75rem; font-size: .8125rem; }
 
 button.pdb-item-badge:hover,
-.pdb-item-close:hover { background: #51453a; }
+.pdb-item-close:hover { background: #323e31; }
 
 .pdb-item-preview-image {
   display: block;
@@ -144,7 +144,7 @@ button.pdb-item-badge:hover,
 .pdb-market-variants[open] .pdb-market-variants-label {
   margin-block-end: .375rem;
   padding-block-end: .375rem;
-  border-block-end: 1px solid #61554a;
+  border-block-end: 1px solid #515151;
 }
 
 .pdb-item-markers button:focus-visible,
@@ -152,9 +152,9 @@ button.pdb-item-badge:hover,
 .pdb-item-price:focus-visible,
 .pdb-market-variants :focus-visible,
 .pdb-merchant-panel a:focus-visible {
-  outline: 2px solid #cde46f;
+  outline: 2px solid #67d45e;
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px #25211e;
+  box-shadow: 0 0 0 2px #242424;
 }
 
 .pdb-item-actions {
@@ -165,4 +165,5 @@ button.pdb-item-badge:hover,
   margin-block-start: .5rem;
 }
 .pdb-item-actions .pdb-item-price { margin-block: 0; }
+.pdb-item-actions .pdb-item-price:first-child { border-color: #67d45e; color: #67d45e; }
 .pdb-item-actions button { font: inherit; cursor: pointer; }
