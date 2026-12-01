@@ -7,6 +7,7 @@ import { crateReferralURL } from "./crate-referral.js";
   }
   if (globalThis.PriceDBPreferences && !await globalThis.PriceDBPreferences('merchants')) return;
   const steam = 'https://steamcommunity.com';
+  const nextInventory = location.origin === 'https://next.backpack.tf' && /^\/(?:id|profiles)\/[^/]+(?:\/inventory)?\/?$/.test(location.pathname);
   const classic = location.origin === 'https://backpack.tf' && /^\/(?:id|profiles)\/[^/]+\/?$/.test(location.pathname);
   const backpack = location.origin === 'https://backpack.tf' || location.origin === 'https://next.backpack.tf';
   const scrap = location.origin === 'https://scrap.tf';
@@ -16,6 +17,8 @@ import { crateReferralURL } from "./crate-referral.js";
   // Source: https://pricedb.io/item/<SKU>. Match the Steam link's exact listing name;
   // keep each merchant's observed path, since even the same item can use different slugs.
   const items = [
+    ["Strange Herald's Helm", { mannco: 'strange-heralds-helm', skinport: 'strange-herald-s-helm' }, '30769;11'],
+    ['Strasbourg Scholar', { mannco: 'strasbourg-scholar', skinport: 'strasbourg-scholar', merchant: 'strasbourg-scholar' }, '31427;6'],
     ['Mann Co. Supply Crate Key', { mannco: 'mann-co-supply-crate-key', skinport: 'mann-co-supply-crate-key', rustskins: 'mann-co-supply-crate-key', merchant: 'mann-co-supply-crate-key', tradeit: true }, '5021;6'],
     ['Tour of Duty Ticket', { mannco: 'tour-of-duty-ticket', skinport: 'tour-of-duty-ticket', rustskins: 'tour-of-duty-ticket', tradeit: true }, '725;6'],
     ['Refined Metal', { mannco: 'refined-metal', skinport: 'refined-metal', merchant: 'refined-metal', tradeit: true }, '5002;6'],
@@ -42,6 +45,7 @@ import { crateReferralURL } from "./crate-referral.js";
     ['Strangifier', { mannco: 'strangifier', skinport: 'strangifier' }, '5661;6'],
   ];
   const catalog = new Map(items);
+  const skuByName = new Map(items.map(([name, , sku]) => [name, sku]));
   const namesBySku = new Map(items.map(([name, , sku]) => [sku, name]));
   const wears = ['Factory New', 'Minimal Wear', 'Field-Tested', 'Well-Worn', 'Battle Scarred'];
   const skuPattern = /^\d{1,8};\d{1,2}(?:;[a-z0-9-]+){0,12}$/;
@@ -198,17 +202,18 @@ import { crateReferralURL } from "./crate-referral.js";
     addCrate(sku);
     if (surface === 'stats') bar.classList.add('pdb-merchant-stats');
     const external = surface === 'scrap' || surface === 'marketplace';
-    let fallback;
-    if (external) {
-      bar.classList.add('pdb-merchant-host', `pdb-merchant-${surface}-links`);
-      fallback = document.createElement('a');
-      fallback.className = 'pdb-merchant-fallback';
-      fallback.textContent = 'View on PriceDB';
-      fallback.href = `https://pricedb.io/item/${encodeURIComponent(sku)}`;
-      fallback.target = '_blank';
-      fallback.rel = 'noopener noreferrer';
-      bar.append(fallback);
+    if (external) bar.classList.add('pdb-merchant-host', `pdb-merchant-${surface}-links`);
+    const fallback = document.createElement('a');
+    fallback.className = 'pdb-merchant-fallback';
+    fallback.target = '_blank';
+    fallback.rel = 'noopener noreferrer';
+    function priceLink(exact) {
+      fallback.textContent = exact ? 'View on PriceDB' : 'Search PriceDB';
+      fallback.href = exact ? `https://pricedb.io/item/${encodeURIComponent(exact)}`
+        : `https://pricedb.io/search?${new URLSearchParams({q: name})}`;
     }
+    priceLink(sku ?? skuByName.get(name));
+    bar.append(fallback);
     if (!catalog.has(name)) {
       const action = document.createElement('button');
       action.type = 'button';
@@ -221,6 +226,7 @@ import { crateReferralURL } from "./crate-referral.js";
       const apply = result => {
         direct.append(...result.destinations.map(([label, url]) => link(label, url)));
         addCrate(result.sku);
+        priceLink(result.sku);
         if (!name) addTradeit(bar, result.name);
         if (external && document.activeElement === action) (bar.querySelector('.pdb-merchant-icon') ?? fallback).focus();
         action.hidden = true;
@@ -237,7 +243,7 @@ import { crateReferralURL } from "./crate-referral.js";
         status.textContent = 'Checking PriceDB…';
         const timeout = setTimeout(() => controller.abort(), 7000);
         let result;
-        try { result = await discover(name, sku, controller.signal, Boolean(surface), requiredModifiers); } catch { /* No exact link is safer than a guess. */ }
+        try { result = await discover(name, sku, controller.signal, Boolean(surface && surface !== 'market'), requiredModifiers); } catch { /* No exact link is safer than a guess. */ }
         finally { clearTimeout(timeout); }
         if (pending !== controller) return;
         pending = undefined;
@@ -461,7 +467,7 @@ import { crateReferralURL } from "./crate-referral.js";
     const card = reactRoot && marketCard(anchor, reactRoot);
     if (card) {
       if (!marketReady) return;
-      control = mount(name, card, () => listingName() === name && anchor.isConnected && anchor.textContent.trim() === name, false);
+      control = mount(name, card, () => listingName() === name && anchor.isConnected && anchor.textContent.trim() === name, false, undefined, 'market');
       return;
     }
     if (reactRoot) {
@@ -470,11 +476,11 @@ import { crateReferralURL } from "./crate-referral.js";
       companion.className = 'pdb-merchant-market';
       reactRoot.after(companion);
     }
-    control = mount(name, companion ?? anchor, () => listingName() === name && anchor.isConnected && anchor.textContent.trim() === name, !companion);
+    control = mount(name, companion ?? anchor, () => listingName() === name && anchor.isConnected && anchor.textContent.trim() === name, !companion, undefined, reactRoot ? 'market' : undefined);
   }
 
   function classicInventory() {
-    const tiles = '#backpack .item';
+    const tiles = nextInventory ? '.item, [data-item-id], [data-assetid], [aria-describedby], [data-state]' : '#backpack .item';
     let tile, tip, mountedName, expiry;
     const tileWatch = new MutationObserver(sync);
     const popupWatch = new MutationObserver(sync);
@@ -487,8 +493,17 @@ import { crateReferralURL } from "./crate-referral.js";
       control = mountedName = undefined;
     }
     function activeTip() {
-      const id = tile?.isConnected && tile.getAttribute('aria-describedby');
-      return id ? document.getElementById(id) : null;
+      if (!tile?.isConnected) return null;
+      for (const id of (tile.getAttribute('aria-describedby') ?? '').split(/\s+/)) {
+        const popup = id ? document.getElementById(id) : null;
+        if (popup?.matches('.popover, [role="tooltip"], [data-tippy-root]')) return popup;
+      }
+      if (nextInventory) {
+        const tips = [...document.querySelectorAll('[role="tooltip"], [data-tippy-root]')]
+          .filter(node => node.getClientRects().length && node.getAttribute('aria-hidden') !== 'true' &&
+            !node.parentElement?.closest('[data-tippy-root]') && popoverName(node));
+        if (tips.length === 1) return tips[0];
+      }
     }
     function popoverName(popup) {
       const names = new Set();
@@ -497,7 +512,7 @@ import { crateReferralURL } from "./crate-referral.js";
         const name = steamName(url);
         if (name) names.add(name);
       }
-      const title = popup.querySelector('.popover-title')?.textContent.trim();
+      const title = popup.querySelector('.popover-title, h2, h3, h4, [role=heading]')?.textContent.trim();
       if (names.size > 1) return;
       const steam = names.values().next().value;
       // Steam's Unusual market category omits the particle effect shown in the popover title.
@@ -518,7 +533,7 @@ import { crateReferralURL } from "./crate-referral.js";
           }
         }
       }
-      const content = popup?.matches('.popover') && popup.querySelector('.popover-content');
+      const content = popup && (nextInventory ? popup.querySelector('.tippy-content') ?? popup : popup.querySelector('.popover-content'));
       const name = content && popoverName(popup);
       if (!name || name.length > 200) { reset(); return; }
       if (mountedName === name && control?.parentElement === content) return;
@@ -548,7 +563,7 @@ import { crateReferralURL } from "./crate-referral.js";
     const stale = new WeakMap();
     const isNext = location.origin === 'https://next.backpack.tf';
     runtime.onRoute(url => isNext ? /^\/stats(?:\/|$)/.test(url.pathname) : /^\/stats\/.+/.test(url.pathname), route => {
-      const selector = isNext ? '#content a[href*="marketplace.tf/items/tf2/"]' : 'a.price-box:is([href*="marketplace.tf/partneritem"], [href*="steamcommunity.com/market/listings/440/"])';
+      const selector = isNext ? 'a[href*="marketplace.tf/items/tf2/"], a[href*="steamcommunity.com/market/listings/440/"]' : 'a.price-box:is([href*="marketplace.tf/partneritem"], [href*="steamcommunity.com/market/listings/440/"])';
       const sources = new Map();
       let timer, previousItem, previousAnchor;
       function identity() {
@@ -568,7 +583,16 @@ import { crateReferralURL } from "./crate-referral.js";
         return skus.size > 1 ? null : skus.entries().next().value ?? [];
       }
       function fallback() {
-        if (isNext) return [];
+        if (isNext) {
+          const name = route.searchParams.get('item');
+          if (!name || route.searchParams.get('quality') !== 'Unique' ||
+              [...route.searchParams.keys()].some(key => !['item', 'quality', 'craftable'].includes(key)) ||
+              route.searchParams.get('craftable') === 'false') return [];
+          for (const [node, href] of sources) {
+            if (node.isConnected && stale.get(node) !== href && steamName(parseURL(href)) === name) return [name, node, []];
+          }
+          return [];
+        }
         const routeItem = /^\/stats\/([^/]+)\/([^/]+)\/Tradable\/(Craftable|Non-Craftable)(?:\/(\d+))?\/?$/.exec(route.pathname);
         if (!routeItem) return [];
         let quality, routeName;
@@ -600,10 +624,12 @@ import { crateReferralURL } from "./crate-referral.js";
         const [sku, source] = partner ?? [];
         const [fallbackName, fallbackAnchor, modifiers] = partner?.length === 0 ? fallback() : [];
         let anchor = source ?? fallbackAnchor;
-        if (source && isNext) {
-          const content = source.closest('#content');
+        if (anchor && isNext) {
+          const native = anchor;
+          const content = native.closest('#content') ?? document;
           anchor = [...content.querySelectorAll('.card__header__title')].find(node => node.textContent.trim() === 'Suggestions' && !node.closest('.listing'));
-          while (anchor && anchor.parentElement !== content) anchor = anchor.parentElement;
+          if (anchor && content !== document) while (anchor.parentElement && anchor.parentElement !== content) anchor = anchor.parentElement;
+          anchor ??= native.closest('.card__body, .card-body')?.lastElementChild ?? native;
         }
         const item = sku ?? fallbackName;
         if (item === previousItem && anchor === previousAnchor && control?.isConnected) return;
@@ -630,7 +656,7 @@ import { crateReferralURL } from "./crate-referral.js";
     });
   }
 
-  if (classic) { classicInventory(); return; }
+  if (classic || nextInventory) { classicInventory(); return; }
   if (backpack) { stats(); return; }
   if (scrap) { scrapInventory(); return; }
   if (marketplace) { marketplaceItem(); return; }

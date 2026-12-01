@@ -330,3 +330,31 @@ test('crate referral keeps modifiers and rejects missing or conflicting series',
     assert.equal(crateReferralURL(sku), undefined, sku);
   }
 });
+
+test('Next stats links do not depend on a Suggestions card', async () => {
+  const result = await fixture('https://next.backpack.tf/stats?item=Mann+Co.+Supply+Crate+Key&quality=Unique', `
+    <main id="content"><section id="info"><h2>Item Information</h2><a href="https://marketplace.tf/items/tf2/5021%3B6">Marketplace</a></section></main>`, `
+    report({links: links(info), price: info.querySelector('.pdb-merchant-fallback')?.href ?? null});`);
+  assert.deepEqual(result, {links: keyLinks, price: 'https://pricedb.io/item/5021%3B6'});
+});
+
+test('Next inventory hover decorates the native tooltip with verified links and PriceDB', async () => {
+  const result = await fixture('https://next.backpack.tf/profiles/76561198083901668', `
+    <button class="item" id="tile" aria-describedby="tip">Key</button>
+    <div id="tip" role="tooltip"><a href="${listing}">Market</a></div>`, `
+    tile.dispatchEvent(new FocusEvent('focusin', {bubbles:true})); await wait();
+    report({links: links(tip), price: tip.querySelector('.pdb-merchant-fallback')?.href ?? null});`);
+  assert.deepEqual(result, {links: keyLinks, price: 'https://pricedb.io/item/5021%3B6'});
+});
+
+test('modern Strasbourg Scholar restores verified marketplace buttons and a PriceDB link', async () => {
+  const result = await fixture(`${market}Strasbourg%20Scholar`, `
+    <main data-react-nav-root="CommunityTemplate"><section><h2><span>Strasbourg Scholar</span></h2><button>Add to Watchlist</button></section></main>`, `
+    await wait(700); report({links: links(), price: document.querySelector('.pdb-merchant-fallback')?.href ?? null});`);
+  assert.deepEqual(result, {links: [
+    'https://mannco.store/item/440-strasbourg-scholar?r=pdb',
+    'https://skinport.com/tf2/item/strasbourg-scholar?r=pricedb',
+    'https://merchant.tf/trade/strasbourg-scholar?ref=pricedb',
+    'https://tradeit.gg/tf2/store?search=Strasbourg+Scholar&aff=pdb',
+  ], price: 'https://pricedb.io/item/31427%3B6'});
+});
