@@ -40,3 +40,14 @@ test('a failed Steam refresh restores both sides of the draft', () => {
   assert.deepEqual(status.them.assets, [native]);
   assert.equal(refreshes, 2);
 });
+
+test('listing draft links preserve Steam terms and reject conflicting assets or non-payable prices', async () => {
+  const { listingDraftURL } = await import('../utils/listing-draft.ts');
+  const native = 'https://steamcommunity.com/tradeoffer/new/?partner=123&token=AbCd';
+  const url = listingDraftURL?.(native, 'sell', 'Strasbourg Scholar', { metal: 10.22 }, '123456');
+  assert.equal(url?.searchParams.get('for_item'), '440_2_123456');
+  assert.equal(url.searchParams.get('listing_currencies_metal'), '10.22');
+  assert.equal(url.searchParams.get('token'), 'AbCd');
+  assert.equal(listingDraftURL(native + '&for_item=440_2_999', 'sell', 'Strasbourg Scholar', { metal: 10.22 }, '123456'), null);
+  assert.equal(listingDraftURL(native, 'buy', 'Strasbourg Scholar', { metal: 10.16 }), null);
+});

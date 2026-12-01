@@ -19,6 +19,25 @@ export function readListingDraft(params: URLSearchParams) {
   return { partner, intent, keys, metal, assetId, name };
 }
 
+export function listingDraftURL(href: string, intent: string | null, name: string, currencies: { keys?: number; metal?: number }, assetId?: string) {
+  const url = URL.parse(href);
+  if (!url || url.origin !== "https://steamcommunity.com" || url.username || url.password ||
+      !/^\/tradeoffer\/new\/?$/.test(url.pathname) || (intent !== "buy" && intent !== "sell") ||
+      [...url.searchParams.keys()].some(key => key.startsWith("tscript_") || key.startsWith("listing_"))) return null;
+  const params = url.searchParams;
+  if (assetId && intent === "sell") {
+    const existing = params.getAll("for_item");
+    const proposed = `440_2_${assetId}`;
+    if (existing.length && (existing.length !== 1 || existing[0] !== proposed)) return null;
+    params.set("for_item", proposed);
+  }
+  params.set("listing_intent", intent === "sell" ? "1" : "0");
+  if (name) params.set("listing_item_name", name);
+  if (currencies.keys) params.set("listing_currencies_keys", String(currencies.keys));
+  if (currencies.metal) params.set("listing_currencies_metal", String(currencies.metal));
+  return readListingDraft(params) ? url : null;
+}
+
 export function validAsset(id: string) {
   return typeof id === "string" && asset.test(id) && BigInt(id) <= 18446744073709551615n;
 }

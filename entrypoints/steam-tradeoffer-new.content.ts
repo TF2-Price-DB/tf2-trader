@@ -271,8 +271,8 @@ export default defineContentScript({
     const anchor = document.querySelector("#inventory_box");
     if (anchor) anchor.before(panel); else document.body.prepend(panel);
 
-    prepare.addEventListener("click", async event => {
-      if (!event.isTrusted || prepare.disabled) return;
+    async function prepareOffer() {
+      if (prepare.disabled) return;
       prepare.disabled = true;
       feedback.textContent = "Checking Steam inventories…";
       const w = window as any;
@@ -518,6 +518,10 @@ export default defineContentScript({
         feedback.textContent = error instanceof Error ? error.message : "Could not prepare the draft. Review it in Steam.";
         prepare.disabled = false;
       }
-    });
+    }
+    prepare.addEventListener("click", event => { if (event.isTrusted) void prepareOffer(); });
+    const source = URL.parse(document.referrer)?.origin;
+    if (params.getAll("listing_prepare").length === 1 && params.get("listing_prepare") === "1" &&
+        (source === "https://backpack.tf" || source === "https://next.backpack.tf")) void prepareOffer();
   },
 });

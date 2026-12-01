@@ -98,6 +98,7 @@ export default defineContentScript({
       }, 300);
     });
 
+    processListings();
     observer.observe(document.body, {
       childList: true,
       subtree: true,
