@@ -77,8 +77,6 @@ test('selling listing prefers its exact asset and replaces a stale asset only wi
   assert.equal(pickListingItem(keys.slice(0, 2), name, draft.assetId)?.id, '1');
   assert.equal(pickListingItem([...keys.slice(0,2), {id:'98',name:'Tour of Duty Ticket',commodity:true}], name, draft.assetId), undefined);
   assert.equal(pickListingItem([{id:'1',name:'Strange Soda Cap'}], 'Strange Soda Cap', draft.assetId), undefined);
-  const crates = ['1','2'].map(id => ({id,name:'Mayflower Cosmetic Case #102',commodity:true}));
-  assert.equal(pickListingItem(crates, crates[0].name, null)?.id, '1');
 });
 
 test('Next order without the legacy intent icon uses its order-column heading and preserves the native Steam link', async () => {
@@ -93,4 +91,34 @@ test('Next order without the legacy intent icon uses its order-column heading an
   document.body.dataset.result = btoa(JSON.stringify({intent:link && new URL(link.href).searchParams.get('listing_intent'), name:link && new URL(link.href).searchParams.get('listing_item_name'), after:link?.previousElementSibling?.id ?? null, native:trade.getAttribute('href')}));
   </script>`);
   assert.deepEqual(result, {intent:'0', name:'Mann Co. Supply Crate Key', after:'trade', native:'https://steamcommunity.com/tradeoffer/new/?partner=123&token=Fixture'});
+});
+
+test('1 Click recognizes matching numbered crates from Steam metadata even without the commodity bit', async () => {
+  const { pickListingItem, identifyDraftCrate } = await import('../utils/listing-draft.ts');
+  const name = 'Mayflower Cosmetic Case #102';
+  const crate = (id, series) => ({id, name:'Mayflower Cosmetic Case', crate: identifyDraftCrate?.({market_hash_name:'Mayflower Cosmetic Case', tags:[{category:'Type',localized_tag_name:'Supply Crate'},{category:'Quality',internal_name:'Unique'}], descriptions:[{value:`Crate Series #${series}`}]})});
+  const items = [crate('1', 103), crate('2', 102), crate('3', 102)];
+  assert.equal(pickListingItem(items, name, '3')?.id, '3');
+  assert.equal(pickListingItem(items, name, '99')?.id, '2');
+  assert.equal(pickListingItem(items, name, null, new Set(['2']))?.id, '3');
+  assert.equal(pickListingItem(items, name, '1'), undefined);
+  assert.equal(pickListingItem([{id:'4',name,commodity:true}], name, '99'), undefined);
+  assert.equal(identifyDraftCrate({market_hash_name:name,type:'Level 1 Supply Crate',descriptions:[{value:'Crate Series #103'}]}), undefined);
+  assert.equal(identifyDraftCrate({market_hash_name:'Mayflower Cosmetic Case',type:'Level 1 Supply Crate',tags:[{category:'Series',internal_name:'series_102'}]}), name);
+  assert.equal(identifyDraftCrate({market_hash_name:name,type:'Level 1 Supply Crate',tags:[{category:'Quality',internal_name:'Unusual'}]}), undefined);
+});
+
+test('Classic blue bolt matches the native trade button geometry', async () => {
+  const { runFixture } = await import('./chromium-fixture.mjs');
+  const { stripTypeScriptTypes } = await import('node:module');
+  const [draft, backpack, css] = await Promise.all(['../utils/listing-draft.ts','../utils/backpack.ts','../styles/backpack-listing-draft.css'].map(file => readFile(new URL(file, import.meta.url), 'utf8')));
+  const source = stripTypeScriptTypes(`${draft}\n${backpack}`.replace(/^import .*$/gm, '').replace(/^export /gm, ''));
+  const result = await runFixture(`<style>${css} .listing-buttons {display:flex;align-items:end;gap:3px} #trade {display:inline-grid;place-items:center;background:green;width:25px;height:24px;border-radius:4px 4px 0 0}</style>
+  <div class="listing"><div class="item" data-listing_intent="buy" data-listing_price="8.88 ref" data-item_name="Mayflower Cosmetic Case #102"></div><div class="listing-buttons"><a id="trade" href="https://steamcommunity.com/tradeoffer/new/?partner=123&amp;token=Fixture">⚡</a></div></div><script>
+  new Function('location', ${JSON.stringify(source + '\nprocessListings();')})({hostname:'backpack.tf',origin:'https://backpack.tf'});
+  const draft = document.querySelector('.pdb-listing-draft');
+  const dims = button => [button.offsetWidth,button.offsetHeight,getComputedStyle(button).borderRadius];
+  document.body.dataset.result = btoa(JSON.stringify({geometry:dims(draft), native:dims(trade), tip:draft.title}));
+  </script>`);
+  assert.deepEqual(result, {geometry:[25,24,'4px 4px 0px 0px'],native:[25,24,'4px 4px 0px 0px'],tip:'1 Click'});
 });

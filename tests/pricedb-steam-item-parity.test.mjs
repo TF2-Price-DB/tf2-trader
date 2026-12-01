@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { runFixture } from './chromium-fixture.mjs';
 import { fixtureSiteIcons } from './site-icons-fixture.mjs';
 
+const paths = (await readFile(new URL('../utils/parity/merchant-icon-paths.js', import.meta.url), 'utf8')).replace('export const', 'const');
 const crateReferral = (await readFile(new URL('../utils/parity/crate-referral.js', import.meta.url), 'utf8')).replaceAll('export function', 'function');
 
 async function fixture(files, path, html, setup, checks) {
@@ -14,7 +15,7 @@ let page = new URL(${JSON.stringify(path.startsWith("https://") ? path : `https:
 const wait = () => new Promise(resolve => setTimeout(resolve, 100));
 const report = value => document.body.dataset.result = btoa(JSON.stringify(value));
 ${setup}
-new Function('location', 'siteIcons', ${JSON.stringify(crateReferral + "\n" + scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems(window.effectFixtureOptions);' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replaceAll('export function', 'function').replace(/^import .*(?:steam-items-effects|crate-referral|site-icons).*$/gm, '')).replaceAll('<', '\\u003c')})({
+new Function('location', 'siteIcons', ${JSON.stringify(paths + "\n" + crateReferral + "\n" + scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems(window.effectFixtureOptions);' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replaceAll('export function', 'function').replace(/^import .*(?:steam-items-effects|crate-referral|site-icons|merchant-icon-paths).*$/gm, '')).replaceAll('<', '\\u003c')})({
   get origin() { return page.origin; }, get pathname() { return page.pathname; }, get href() { return page.href; },
 }, ${JSON.stringify(files.includes('merchant-comparison') ? fixtureSiteIcons : {})});
 (async () => { await wait(); ${checks} })().catch(error => report({error: error.message}));

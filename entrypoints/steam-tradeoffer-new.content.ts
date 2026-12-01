@@ -1,5 +1,5 @@
 import "@/styles/listing-draft.css";
-import { applyDraft, canPrepareDraft, pickListingItem, readListingDraft, validAsset } from "@/utils/listing-draft";
+import { applyDraft, canPrepareDraft, identifyDraftCrate, pickListingItem, readListingDraft, validAsset } from "@/utils/listing-draft";
 import { pickExactMetal } from "@/utils/trade-parity";
 import { startLiveValuePanel } from "@/utils/trade-panel";
 import { getSettingsFromBridge } from "@/utils/settings-bridge";
@@ -125,7 +125,7 @@ export default defineContentScript({
         const desc = descMap[key] ?? {};
         const id = asset.assetid;
         if (!validAsset(id) || rgMap[id] || Number(asset.amount ?? 1) !== 1 || Number(desc.tradable) !== 1) continue;
-        items.push({ id, name: nameFromDescription(desc), commodity: Number(desc.commodity) === 1,
+        items.push({ id, name: nameFromDescription(desc), commodity: Number(desc.commodity) === 1, crate: identifyDraftCrate(desc),
           uncraftable: Array.isArray(desc.descriptions) && desc.descriptions.some((line: { value?: string }) => /not usable in crafting/i.test(line.value ?? "")),
         });
         // Build a Steam-compatible rgInventory entry.

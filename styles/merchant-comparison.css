@@ -200,3 +200,25 @@
   padding: 0;
   transform: none;
 }
+
+.pdb-merchant-backpack .pdb-merchant-icon {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  gap: 4px;
+  padding: 0 5px;
+  white-space: nowrap;
+}
+
+.pdb-merchant-backpack .pdb-merchant-icon svg {
+  position: static;
+  display: block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.pdb-merchant-backpack .pdb-merchant-fallback { border-color: #515151; }
+.pdb-merchant-inventory { padding-inline: .35rem; }
+
+.pdb-merchant-backpack { flex-basis: 100%; }

@@ -40,17 +40,53 @@ export function listingDraftURL(href: string, intent: string | null, name: strin
 
 const standardKey = "Mann Co. Supply Crate Key";
 
-export function pickListingItem<T extends { id: string; name: string; uncraftable?: boolean; commodity?: boolean }>(
+type CrateDescription = {
+  market_hash_name?: string;
+  name?: string;
+  type?: string;
+  tags?: { category?: string; internal_name?: string; localized_tag_name?: string }[];
+  descriptions?: { value?: string }[];
+};
+
+const numberedCrate = /^(.*\b(?:Case|Crate))(?: Series)? #([1-9]\d{0,7})$/i;
+
+export function identifyDraftCrate(desc: CrateDescription) {
+  const type = desc.tags?.find(tag => tag.category === "Type");
+  const quality = desc.tags?.find(tag => tag.category === "Quality");
+  if (!/\b(?:crate|case)\b/i.test(`${type?.localized_tag_name ?? ""} ${desc.type ?? ""}`) &&
+      !/^(?:TF_)?(?:Supply)?Crate$/i.test(type?.internal_name ?? "")) return;
+  if (quality && !/^Unique$/i.test(quality.internal_name ?? quality.localized_tag_name ?? "")) return;
+  const name = (desc.market_hash_name || desc.name || "").replace(/\s+/g, " ").trim();
+  const listed = numberedCrate.exec(name);
+  const series = new Set<string>();
+  if (listed) series.add(listed[2]);
+  for (const tag of desc.tags ?? []) {
+    if (tag.category !== "Series") continue;
+    const match = /^(?:series_|#)?([1-9]\d{0,7})$/i.exec(tag.internal_name ?? "") ?? /^#([1-9]\d{0,7})$/.exec(tag.localized_tag_name ?? "");
+    if (match) series.add(match[1]);
+  }
+  for (const line of desc.descriptions ?? []) {
+    const match = /^(?:Crate |Case )?Series\s*:?\s*#([1-9]\d{0,7})$/i.exec(line.value?.trim() ?? "");
+    if (match) series.add(match[1]);
+  }
+  const base = listed?.[1] ?? name;
+  if (series.size === 1 && /\b(?:Case|Crate)$/i.test(base)) return `${base} #${series.values().next().value}`;
+}
+
+export function pickListingItem<T extends { id: string; name: string; uncraftable?: boolean; commodity?: boolean; crate?: string }>(
   items: T[], name: string, assetId: string | null, locked: ReadonlySet<string> = new Set(),
 ): T | undefined {
-  const eligible = (item: T) => !locked.has(item.id) && (!name || item.name === name) &&
+  const crate = numberedCrate.exec(name);
+  const crateName = crate && `${crate[1]} #${crate[2]}`;
+  const eligible = (item: T) => !locked.has(item.id) &&
+    (crateName ? item.crate === crateName && !item.uncraftable : !name || item.name === name) &&
     (name !== standardKey || !item.uncraftable);
   const exact = assetId && items.find(item => item.id === assetId);
   if (exact) return eligible(exact) ? exact : undefined;
   if (!name) return;
   const matches = items.filter(eligible);
   if (!assetId && matches.length === 1) return matches[0];
-  return matches.find(item => !item.uncraftable && (name === standardKey || item.commodity));
+  return matches.find(item => !item.uncraftable && (crateName || name === standardKey || item.commodity));
 }
 
 export function validAsset(id: string) {

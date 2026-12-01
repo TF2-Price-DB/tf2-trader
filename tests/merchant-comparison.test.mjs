@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { runFixture } from './chromium-fixture.mjs';
 import { fixtureSiteIcons } from './site-icons-fixture.mjs';
 
+const paths = (await readFile(new URL('../utils/parity/merchant-icon-paths.js', import.meta.url), 'utf8')).replace('export const', 'const');
 const crateReferral = (await readFile(new URL('../utils/parity/crate-referral.js', import.meta.url), 'utf8')).replaceAll('export function', 'function');
 const scripts = await Promise.all(['backpack-tools-runtime', 'merchant-comparison'].map(name =>
   readFile(new URL(`../utils/parity/${name}.js`, import.meta.url), 'utf8').catch(e => { if (e.code !== 'ENOENT') throw e; return ''; })));
@@ -29,10 +30,10 @@ function fixture(url, markup, exercise, response = 'throw new Error("Unexpected 
     const links = (root = document) => [...root.querySelectorAll('.pdb-merchant-icon:not(.pdb-merchant-fallback)')].map(a => a.href);
     const requests = [];
     window.fetch = async (url, options) => { requests.push([String(url), options.credentials]); ${response} };
-    const crate = ${JSON.stringify(crateReferral)};
+    const crate = ${JSON.stringify(paths + "\n" + crateReferral)};
     const icons = ${JSON.stringify(fixtureSiteIcons)};
     for (const source of ${JSON.stringify(scripts.map(source => source.replace('export {};', ''))).replaceAll('<', '\\u003c')}) {
-      new Function('location', 'siteIcons', crate + '\\n' + source.replace(/^import .*(?:crate-referral|site-icons).*$/gm, ''))({get href() {return route.href;}, get origin() {return route.origin;}, get pathname() {return route.pathname;}}, icons);
+      new Function('location', 'siteIcons', crate + '\\n' + source.replace(/^import .*(?:crate-referral|site-icons|merchant-icon-paths).*$/gm, ''))({get href() {return route.href;}, get origin() {return route.origin;}, get pathname() {return route.pathname;}}, icons);
     }
     (async () => { await wait(); ${exercise} })().catch(error => report({error: String(error)}));
   </script>`);
@@ -394,4 +395,32 @@ test('Classic popover merchant icons remain inside their own buttons under host 
     const inside = badges.every(a => {const b = a.getBoundingClientRect(), i = a.firstElementChild.getBoundingClientRect(), t = tip.getBoundingClientRect(); return i.left >= b.left && i.right <= b.right && b.right <= t.right;});
     report({count:badges.length, inside});`);
   assert.deepEqual(result, {count:6, inside:true});
+});
+
+test('Classic hover displays site graphics and short names even when images are blocked', async () => {
+  const result = await fixture('https://backpack.tf/profiles/123', `<meta http-equiv="Content-Security-Policy" content="img-src 'none'"><div id="backpack"><button class="item" id="tile" aria-describedby="tip"></button></div><div id="tip" class="popover"><div class="popover-content"><a href="${listing}">Steam</a></div></div>`, `
+    tile.dispatchEvent(new MouseEvent('mouseover',{bubbles:true})); await wait();
+    report([...tip.querySelectorAll('.pdb-merchant-icon')].map(a => [a.textContent, !!a.querySelector('svg path') || a.querySelector('img')?.naturalWidth > 0]));`);
+  assert.deepEqual(result, ['Mannco','Skinport','RustSk','Merchant','Tradeit','PriceDB'].map(name => [name,true]));
+});
+
+test('Next floating wrapper grows the painted card, not the transparent positioner', async () => {
+  const result = await fixture('https://next.backpack.tf/profiles/123', `<button class="item" id="tile">#102</button><div id="portal"></div>`, `
+    tile.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));
+    portal.innerHTML = '<div id="positioner"><strong>Mayflower Cosmetic Case #102</strong><div id="painted"><button>Aggs</button><footer id="footer">On Click: View Item History</footer></div></div>';
+    const before = painted.offsetHeight; await wait();
+    const bar = painted.querySelector('.pdb-merchant-links');
+    report({inside: bar?.nextElementSibling === footer && painted.offsetHeight > before});`);
+  assert.deepEqual(result, {inside:true});
+});
+
+test('Next stats recognizes plain-text card headings and resolves an exact case series even when full-name lookup fails', async () => {
+  const result = await fixture('https://next.backpack.tf/stats?item=Haunted%20Hoard%20Case&quality=Unique&priceindex=153', `
+    <section id="card"><div><span>Item Information</span><a>Wiki</a></div><div id="itemInfo"><span>Haunted Hoard Case #153</span><button>266 for sale</button></div></section>`, `
+    await wait(500); report({price: itemInfo.querySelector('.pdb-merchant-fallback')?.href ?? null, exact: links(itemInfo).includes('https://merchant.tf/trade/haunted-hoard-case-series-153?ref=pricedb')});`, `
+    if (String(url).includes('/api/name/')) return new Response(null,{status:404});
+    if (String(url).includes('/api/search')) return Response.json({success:true,data:{hasMore:false,results:[{name:'Haunted Hoard Case #153',sku:'5981;6;c153'}]}});
+    if (String(url).includes('/api/sku/')) return Response.json({success:true,data:{name:'Haunted Hoard Case #153',sku:'5981;6;c153'}});
+    return new Response('<link rel="canonical" href="https://pricedb.io/item/5981;6;c153"><a href="https://merchant.tf/trade/haunted-hoard-case-series-153">Merchant</a>',{headers:{'Content-Type':'text/html'}});`);
+  assert.deepEqual(result, {price:'https://pricedb.io/item/5981%3B6%3Bc153', exact:true});
 });

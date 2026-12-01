@@ -1,3 +1,4 @@
+import { merchantIconPaths } from "./merchant-icon-paths.js";
 import { siteIcons } from "../site-icons.js";
 import { crateReferralURL } from "./crate-referral.js";
 (async () => {
@@ -70,6 +71,8 @@ import { crateReferralURL } from "./crate-referral.js";
 
   const officialIcons = { CT: siteIcons.crate, RS: siteIcons.rustskins, MT: siteIcons.merchant, PDB: siteIcons.priceDB };
 
+  const shortNames = { MC: 'Mannco', SP: 'Skinport', RS: 'RustSk', MT: 'Merchant', 'T↗': 'Tradeit', CT: 'Crate.tf', PDB: 'PriceDB' };
+
   function link(label, url, sponsored = true, mark = marks.get(label)) {
     const node = document.createElement('a');
     node.className = 'pdb-merchant-icon';
@@ -77,7 +80,20 @@ import { crateReferralURL } from "./crate-referral.js";
     node.setAttribute('aria-label', label);
     node.title = label;
     const src = officialIcons[mark] ?? (brandIcons.has(mark) && `data:image/png;base64,${brandIcons.get(mark)}`);
-    if (src) {
+    if (backpack && merchantIconPaths[mark]) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const icon = document.createElementNS(ns, 'svg');
+      icon.setAttribute('viewBox', '0 0 18 18');
+      icon.setAttribute('aria-hidden', 'true');
+      for (const [fill, opacity, d] of merchantIconPaths[mark]) {
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('fill', fill);
+        if (opacity !== 1) path.setAttribute('fill-opacity', opacity);
+        path.setAttribute('d', d);
+        icon.append(path);
+      }
+      node.append(icon, shortNames[mark]);
+    } else if (src) {
       const image = document.createElement('img');
       image.alt = '';
       image.width = image.height = 18;
@@ -94,7 +110,7 @@ import { crateReferralURL } from "./crate-referral.js";
   function comparison(name) {
     const { mannco, skinport, rustskins, merchant } = catalog.get(name) ?? { tradeit: true };
     const listing = document.createElement('div');
-    listing.className = 'pdb-merchant-links';
+    listing.className = backpack ? 'pdb-merchant-links pdb-merchant-backpack' : 'pdb-merchant-links';
     listing.setAttribute('role', 'group');
     listing.setAttribute('aria-label', 'PriceDB merchant links');
     const notice = document.createElement('span');
@@ -156,7 +172,22 @@ import { crateReferralURL } from "./crate-referral.js";
     if (useSkuService) {
       const kind = sku ? 'sku' : 'name';
       const lookup = `https://sku.pricedb.io/api/${kind}/${encodeURIComponent(sku ?? name)}`;
-      const {success, data} = JSON.parse(await read(lookup, 'application/json', 65536, signal));
+      let result;
+      try { result = JSON.parse(await read(lookup, 'application/json', 65536, signal)); }
+      catch (error) {
+        const series = !sku && requiredModifiers?.find(value => /^c[1-9]\d*$/.test(value));
+        if (!series || signal.aborted) throw error;
+        const query = name.replace(/ #\d+$/, '');
+        const search = new URL('https://pricedb.io/api/search');
+        search.searchParams.set('q', query);
+        const {success, data} = JSON.parse(await read(search, 'application/json', 65536, signal));
+        if (!success || data?.hasMore !== false || !Array.isArray(data.results)) return;
+        const matches = data.results.filter(item => item?.name === name && skuPattern.test(item.sku) && item.sku.split(';').includes(series));
+        if (matches.length !== 1) return;
+        result = JSON.parse(await read(`https://sku.pricedb.io/api/sku/${encodeURIComponent(matches[0].sku)}`, 'application/json', 65536, signal));
+        if (result?.data?.sku !== matches[0].sku) return;
+      }
+      const {success, data} = result;
       if (!success || typeof data?.sku !== 'string' || !skuPattern.test(data.sku) ||
         typeof data.name !== 'string' || !data.name || data.name.length > 200 ||
         (sku && sku !== data.sku) || (name && name !== data.name)) return;
@@ -196,7 +227,7 @@ import { crateReferralURL } from "./crate-referral.js";
     return { name, sku, destinations };
   }
 
-  function mount(name, anchor, valid, after = true, sku, surface, requiredModifiers) {
+  function mount(name, anchor, valid, after = true, sku, surface, requiredModifiers, before) {
     const bar = comparison(name);
     const direct = bar.querySelector('.pdb-merchant-direct');
     const addCrate = exact => {
@@ -270,7 +301,8 @@ import { crateReferralURL } from "./crate-referral.js";
       });
       if (surface && surface !== 'scrap') scheduled = setTimeout(resolve, 300);
     }
-    if (after) anchor.after(bar); else anchor.append(bar);
+    if (before?.parentElement === anchor) anchor.insertBefore(bar, before);
+    else if (after) anchor.after(bar); else anchor.append(bar);
     return bar;
   }
 
@@ -571,13 +603,15 @@ import { crateReferralURL } from "./crate-referral.js";
           }
         }
       }
-      const content = popup && (nextInventory ? popup.querySelector('.tippy-content') ?? popup : popup.querySelector('.popover-content'));
+      const footer = nextInventory && popup && [...popup.querySelectorAll('footer, div, span, small')].find(node =>
+        /^On Click:\s*View Item History$/i.test(node.textContent.trim()) && !node.parentElement?.closest('.pdb-merchant-links'));
+      const content = popup && (nextInventory ? footer?.parentElement ?? popup.querySelector('.tippy-content') ?? popup : popup.querySelector('.popover-content'));
       const name = content && popoverName(popup);
       if (!name || name.length > 200) { reset(); return; }
       if (mountedName === name && control?.parentElement === content) return;
       reset();
       mountedName = name;
-      control = mount(name, content, () => tile?.isConnected && activeTip() === popup && popoverName(popup) === name, false, undefined, 'inventory');
+      control = mount(name, content, () => tile?.isConnected && activeTip() === popup && popoverName(popup) === name, false, undefined, 'inventory', name.match(/ #([1-9]\d*)$/)?.slice(1).map(series => `c${series}`), footer || undefined);
     }
     function activate(event) {
       const next = event.target.closest?.(tiles);
@@ -617,13 +651,16 @@ import { crateReferralURL } from "./crate-referral.js";
       .some(node => !node.closest('.pdb-merchant-links') && node.textContent.trim() === name);
   }
 
+  const hasDirectText = (node, text) => [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim() === text);
+  const itemInfoHeader = node => hasDirectText(node, 'Item Information') && !node.closest('.listing');
+
   function stats() {
     const runtime = globalThis.PriceDBBackpackTools;
     if (!runtime) return;
     const stale = new WeakMap();
     const isNext = location.origin === 'https://next.backpack.tf';
     runtime.onRoute(url => isNext ? /^\/stats(?:\/|$)/.test(url.pathname) : /^\/stats\/.+/.test(url.pathname), route => {
-      const selector = isNext ? 'a[href*="marketplace.tf/items/tf2/"], a[href*="steamcommunity.com/market/listings/440/"]' : 'a.price-box:is([href*="marketplace.tf/partneritem"], [href*="steamcommunity.com/market/listings/440/"])';
+      const selector = isNext ? 'a[href*="marketplace.tf/items/tf2/"], a[href*="marketplace.tf/partneritem"], a[href*="steamcommunity.com/market/listings/440/"]' : 'a.price-box:is([href*="marketplace.tf/partneritem"], [href*="steamcommunity.com/market/listings/440/"])';
       const sources = new Map();
       let timer, previousItem, previousAnchor;
       function identity() {
@@ -635,7 +672,7 @@ import { crateReferralURL } from "./crate-referral.js";
           if (url?.origin !== 'https://marketplace.tf' || url.username || url.password) continue;
           let sku;
           try {
-            if (isNext) sku = decodeURIComponent(/^\/items\/tf2\/([^/]+)\/?$/.exec(url.pathname)?.[1] || '');
+            if (isNext && url.pathname.startsWith('/items/tf2/')) sku = decodeURIComponent(/^\/items\/tf2\/([^/]+)\/?$/.exec(url.pathname)?.[1] || '');
             else if (/^\/partneritem\/?$/.test(url.pathname) && url.searchParams.getAll('sku').length === 1) sku = url.searchParams.get('sku');
           } catch { continue; }
           if (sku && skuPattern.test(sku) && !skus.has(sku)) skus.set(sku, node);
@@ -646,14 +683,18 @@ import { crateReferralURL } from "./crate-referral.js";
         if (isNext) {
           const name = nextStatsName(route);
           if (!name) return [];
-          for (const [node, href] of sources) {
-            if (node.isConnected && stale.get(node) !== href && steamName(parseURL(href)) === name) return [name, node, []];
+          const series = route.searchParams.get('priceindex');
+          const modifiers = series ? [`c${series}`] : [];
+          const headings = document.querySelectorAll('.card__header__title, h2, h3, div, span');
+          for (const header of headings) {
+            if (header.childElementCount > 3 || !itemInfoHeader(header)) continue;
+            for (let group = header, depth = 0; group && depth < 4; group = group.parentElement, depth++) {
+              const body = group.nextElementSibling ?? group.querySelector('.card__body, .card-body');
+              if (body && panelHasName(body, name)) return [name, body, modifiers, true];
+            }
           }
-          const header = [...document.querySelectorAll('.card__header__title, h2, h3')]
-            .find(node => node.textContent.trim() === 'Item Information' && !node.closest('.listing'));
-          for (let card = header?.parentElement, depth = 0; card && depth < 4; card = card.parentElement, depth++) {
-            const body = card.querySelector('.card__body, .card-body');
-            if (body && panelHasName(body, name)) return [name, body, [], true];
+          for (const [node, href] of sources) {
+            if (node.isConnected && stale.get(node) !== href && steamName(parseURL(href)) === name) return [name, node, modifiers];
           }
           return [];
         }
@@ -705,10 +746,15 @@ import { crateReferralURL } from "./crate-referral.js";
         if (isNext) control.classList.add('col-12');
       }
       const extra = isNext ? '.card__header__title, .card__body, .card-body, h2, h3' : '.stats-header :is(h1,h2), h1.stats-header, h2.stats-header';
-      const stop = runtime.watch(document.body, `${selector}, ${extra}`, node => {
+      let infoHeader;
+      const expectedName = isNext && nextStatsName(route);
+      const stop = runtime.watch(document.body, `${selector}, ${extra}${isNext ? ', span, div' : ''}`, node => {
+        const info = isNext && (node === infoHeader || itemInfoHeader(node));
+        const title = expectedName && hasDirectText(node, expectedName) && !node.closest('.listing');
+        if (info) infoHeader = node.isConnected ? node : undefined;
         const source = node.isConnected && node.matches(selector) && !node.closest('.listing');
         if (source) sources.set(node, node.getAttribute('href'));
-        else if (!sources.delete(node) && !node.matches(extra)) return;
+        else if (!sources.delete(node) && !node.matches(extra) && !info && !title) return;
         timer ??= setTimeout(render, 0);
       }, ['href', 'class'], true);
       return () => {

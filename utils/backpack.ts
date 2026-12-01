@@ -107,7 +107,7 @@ export const processListings = () => {
     const intent = isNext ? nextOrderIntent(listing, header) : item?.dataset.listing_intent ?? null;
     const title = header?.cloneNode(true) as HTMLElement | undefined;
     title?.querySelectorAll(".text-sell, .text-buy, svg, small, .listing__details__actions, .pdb-listing-draft, a[href*='steamcommunity.com/tradeoffer/']").forEach(node => node.remove());
-    const name = (title?.textContent?.trim() || item?.dataset.item_name || item?.dataset.name || "").replace(/\s+/g, " ");
+    const name = (title?.textContent?.trim() || item?.dataset.item_name || item?.dataset.name || "").replace(/\s+/g, " ").replace(/\s+\(x\d+\)$/i, "");
     const price = (isNext ? listing.querySelector(".item__price")?.textContent || item?.dataset.listing_price : item?.dataset.listing_price) ?? "";
     const amounts = stringToCurrencies(price.trim());
     const assets = new Set([...listing.querySelectorAll<HTMLAnchorElement>('a[href*="/classifieds/440_"]')]
@@ -119,7 +119,16 @@ export const processListings = () => {
     url.searchParams.set("listing_prepare", "1");
     if (current?.href === url.href && current.previousElementSibling === native) continue;
     const link = current ?? document.createElement("a");
-    link.className = isNext ? "pdb-listing-draft listing__details__actions__action" : "pdb-listing-draft btn btn-xs btn-default";
+    link.className = isNext ? "pdb-listing-draft listing__details__actions__action" : "pdb-listing-draft pdb-listing-draft-classic";
+    if (!isNext) {
+      const box = getComputedStyle(native);
+      if (native.offsetWidth && native.offsetHeight) {
+        link.style.setProperty("--pdb-draft-width", `${native.offsetWidth}px`);
+        link.style.setProperty("--pdb-draft-height", `${native.offsetHeight}px`);
+        link.style.setProperty("--pdb-draft-radius", box.borderRadius);
+        link.style.verticalAlign = box.verticalAlign;
+      }
+    }
     link.href = url.href;
     link.target = "_blank";
     link.rel = "noopener";
