@@ -8,7 +8,7 @@ import { crateReferralURL } from "./crate-referral.js";
   }
   if (globalThis.PriceDBPreferences && !await globalThis.PriceDBPreferences('merchants')) return;
   const steam = 'https://steamcommunity.com';
-  const nextInventory = location.origin === 'https://next.backpack.tf' && /^\/(?:id|profiles)\/[^/]+(?:\/inventory)?\/?$/.test(location.pathname);
+  const isNextInventory = url => url.origin === 'https://next.backpack.tf' && /^\/(?:id|profiles)\/[^/]+(?:\/inventory)?\/?$/.test(url.pathname);
   const classic = location.origin === 'https://backpack.tf' && /^\/(?:id|profiles)\/[^/]+\/?$/.test(location.pathname);
   const backpack = location.origin === 'https://backpack.tf' || location.origin === 'https://next.backpack.tf';
   const scrap = location.origin === 'https://scrap.tf';
@@ -18,6 +18,7 @@ import { crateReferralURL } from "./crate-referral.js";
   // Source: https://pricedb.io/item/<SKU>. Match the Steam link's exact listing name;
   // keep each merchant's observed path, since even the same item can use different slugs.
   const items = [
+    ['Mayflower Cosmetic Case #102', { mannco: 'mayflower-cosmetic-case', skinport: 'mayflower-cosmetic-case', merchant: 'mayflower-cosmetic-case-series-102', tradeit: true }, '5849;6;c102'],
     ["Strange Herald's Helm", { mannco: 'strange-heralds-helm', skinport: 'strange-herald-s-helm' }, '30769;11'],
     ['Strasbourg Scholar', { mannco: 'strasbourg-scholar', skinport: 'strasbourg-scholar', merchant: 'strasbourg-scholar' }, '31427;6'],
     ['Mann Co. Supply Crate Key', { mannco: 'mann-co-supply-crate-key', skinport: 'mann-co-supply-crate-key', rustskins: 'mann-co-supply-crate-key', merchant: 'mann-co-supply-crate-key', tradeit: true }, '5021;6'],
@@ -71,7 +72,7 @@ import { crateReferralURL } from "./crate-referral.js";
 
   function link(label, url, sponsored = true, mark = marks.get(label)) {
     const node = document.createElement('a');
-    node.className = 'pdb-merchant-icon tf2t-site-ad-link';
+    node.className = 'pdb-merchant-icon';
     node.dataset.merchant = mark;
     node.setAttribute('aria-label', label);
     node.title = label;
@@ -202,7 +203,8 @@ import { crateReferralURL } from "./crate-referral.js";
       const url = crateReferralURL(exact);
       if (url && !direct.querySelector('[data-merchant="CT"]')) direct.append(link('Crate.tf', url));
     };
-    addCrate(sku);
+    addCrate(sku ?? skuByName.get(name));
+    if (surface === 'inventory') bar.classList.add('pdb-merchant-inventory');
     if (surface === 'stats') bar.classList.add('pdb-merchant-stats');
     const external = surface === 'scrap' || surface === 'marketplace';
     if (external) bar.classList.add('pdb-merchant-host', `pdb-merchant-${surface}-links`);
@@ -482,12 +484,20 @@ import { crateReferralURL } from "./crate-referral.js";
     control = mount(name, companion ?? anchor, () => listingName() === name && anchor.isConnected && anchor.textContent.trim() === name, !companion, undefined, reactRoot ? 'market' : undefined);
   }
 
-  function classicInventory() {
-    const tiles = nextInventory ? '.item, [data-item-id], [data-assetid], [aria-describedby], [data-state]' : '#backpack .item';
+  function classicInventory(nextInventory = false) {
+    const tiles = nextInventory ? '.item, [data-item-id], [data-assetid], [aria-describedby], [class*="item__"]' : '#backpack .item';
     let tile, tip, mountedName, expiry;
     const tileWatch = new MutationObserver(sync);
     const popupWatch = new MutationObserver(sync);
-    const appearanceWatch = new MutationObserver(sync);
+    let floatingTip;
+    const appearanceWatch = new MutationObserver(records => {
+      if (nextInventory) {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node instanceof HTMLElement) floatingTip = nextFloatingTip(node) ?? floatingTip;
+        }
+      }
+      sync();
+    });
     function reset() {
       clearTimeout(scheduled);
       pending?.abort();
@@ -495,17 +505,30 @@ import { crateReferralURL } from "./crate-referral.js";
       control?.remove();
       control = mountedName = undefined;
     }
+    function nextFloatingTip(root) {
+      const historyHint = /On Click:\s*View Item History/i;
+      if (!historyHint.test(root.textContent)) return;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let text; (text = walker.nextNode()); ) {
+        if (!historyHint.test(text.textContent)) continue;
+        for (let panel = text.parentElement, depth = 0; panel && depth < 5; panel = panel.parentElement, depth++) {
+          if (panel.contains(tile)) break;
+          if (popoverName(panel)) return panel;
+        }
+      }
+    }
     function activeTip() {
       if (!tile?.isConnected) return null;
       for (const id of (tile.getAttribute('aria-describedby') ?? '').split(/\s+/)) {
         const popup = id ? document.getElementById(id) : null;
-        if (popup?.matches('.popover, [role="tooltip"], [data-tippy-root]')) return popup;
+        if (popup?.getClientRects().length && popup.getAttribute('aria-hidden') !== 'true' && (nextInventory || popup.matches('.popover'))) return popup;
       }
       if (nextInventory) {
         const tips = [...document.querySelectorAll('[role="tooltip"], [data-tippy-root]')]
           .filter(node => node.getClientRects().length && node.getAttribute('aria-hidden') !== 'true' &&
             !node.parentElement?.closest('[data-tippy-root]') && popoverName(node));
         if (tips.length === 1) return tips[0];
+        if (floatingTip?.getClientRects().length && popoverName(floatingTip)) return floatingTip;
       }
     }
     function popoverName(popup) {
@@ -516,6 +539,18 @@ import { crateReferralURL } from "./crate-referral.js";
         if (name) names.add(name);
       }
       const title = popup.querySelector('.popover-title, h2, h3, h4, [role=heading]')?.textContent.trim();
+      if (nextInventory) {
+        for (const anchor of popup.querySelectorAll('a[href*="/stats?"]')) {
+          const url = parseURL(anchor.href);
+          const name = nextStatsName(url);
+          if (name && panelHasName(popup, name)) return name;
+        }
+        if (!title && /On Click:\s*View Item History/i.test(popup.textContent)) {
+          const heading = popup.querySelector('strong, b, [class*="item__name"], [class*="item__title"]');
+          const name = heading?.textContent.trim();
+          if (name && name.length <= 200) return name;
+        }
+      }
       if (names.size > 1) return;
       const steam = names.values().next().value;
       // Steam's Unusual market category omits the particle effect shown in the popover title.
@@ -547,7 +582,7 @@ import { crateReferralURL } from "./crate-referral.js";
     function activate(event) {
       const next = event.target.closest?.(tiles);
       if (!next || (next === tile && control?.isConnected)) return;
-      if (tile !== next) reset();
+      if (tile !== next) { reset(); floatingTip = undefined; }
       tile = next;
       tileWatch.disconnect();
       clearTimeout(expiry);
@@ -558,6 +593,28 @@ import { crateReferralURL } from "./crate-referral.js";
     }
     document.addEventListener('mouseover', activate);
     document.addEventListener('focusin', activate);
+    return () => {
+      reset();
+      clearTimeout(expiry);
+      for (const watcher of [tileWatch, popupWatch, appearanceWatch]) watcher.disconnect();
+      document.removeEventListener('mouseover', activate);
+      document.removeEventListener('focusin', activate);
+    };
+  }
+
+  function nextStatsName(url) {
+    if (url?.origin !== 'https://next.backpack.tf' || url.pathname !== '/stats' ||
+        url.searchParams.get('quality') !== 'Unique' ||
+        [...url.searchParams.keys()].some(key => !['item', 'quality', 'craftable', 'priceindex'].includes(key) || url.searchParams.getAll(key).length !== 1) ||
+        ![null, 'true', '1'].includes(url.searchParams.get('craftable'))) return;
+    const name = url.searchParams.get('item');
+    const series = url.searchParams.get('priceindex');
+    if (name && name.length <= 180 && (series === null || /^[1-9]\d{0,7}$/.test(series))) return series ? `${name} #${series}` : name;
+  }
+
+  function panelHasName(panel, name) {
+    return [...panel.querySelectorAll('h1, h2, h3, h4, strong, b, [class*="title"], [class*="name"], span, div')]
+      .some(node => !node.closest('.pdb-merchant-links') && node.textContent.trim() === name);
   }
 
   function stats() {
@@ -587,12 +644,16 @@ import { crateReferralURL } from "./crate-referral.js";
       }
       function fallback() {
         if (isNext) {
-          const name = route.searchParams.get('item');
-          if (!name || route.searchParams.get('quality') !== 'Unique' ||
-              [...route.searchParams.keys()].some(key => !['item', 'quality', 'craftable'].includes(key)) ||
-              route.searchParams.get('craftable') === 'false') return [];
+          const name = nextStatsName(route);
+          if (!name) return [];
           for (const [node, href] of sources) {
             if (node.isConnected && stale.get(node) !== href && steamName(parseURL(href)) === name) return [name, node, []];
+          }
+          const header = [...document.querySelectorAll('.card__header__title, h2, h3')]
+            .find(node => node.textContent.trim() === 'Item Information' && !node.closest('.listing'));
+          for (let card = header?.parentElement, depth = 0; card && depth < 4; card = card.parentElement, depth++) {
+            const body = card.querySelector('.card__body, .card-body');
+            if (body && panelHasName(body, name)) return [name, body, [], true];
           }
           return [];
         }
@@ -625,9 +686,9 @@ import { crateReferralURL } from "./crate-referral.js";
         timer = undefined;
         const partner = identity();
         const [sku, source] = partner ?? [];
-        const [fallbackName, fallbackAnchor, modifiers] = partner?.length === 0 ? fallback() : [];
+        const [fallbackName, fallbackAnchor, modifiers, inside] = partner?.length === 0 ? fallback() : [];
         let anchor = source ?? fallbackAnchor;
-        if (anchor && isNext) {
+        if (anchor && isNext && !inside) {
           const native = anchor;
           const content = native.closest('#content') ?? document;
           anchor = [...content.querySelectorAll('.card__header__title')].find(node => node.textContent.trim() === 'Suggestions' && !node.closest('.listing'));
@@ -640,10 +701,10 @@ import { crateReferralURL } from "./crate-referral.js";
         previousItem = item;
         previousAnchor = anchor;
         if (!anchor) return;
-        control = mount(namesBySku.get(sku) ?? fallbackName, anchor, () => anchor.isConnected && (sku ? identity()?.[0] === sku : identity()?.length === 0 && fallback()[0] === fallbackName), true, sku, 'stats', modifiers);
+        control = mount(namesBySku.get(sku) ?? fallbackName, anchor, () => anchor.isConnected && (sku ? identity()?.[0] === sku : identity()?.length === 0 && fallback()[0] === fallbackName), !inside, sku ?? (inside ? skuByName.get(fallbackName) : undefined), 'stats', modifiers);
         if (isNext) control.classList.add('col-12');
       }
-      const extra = isNext ? '.card__header__title' : '.stats-header :is(h1,h2), h1.stats-header, h2.stats-header';
+      const extra = isNext ? '.card__header__title, .card__body, .card-body, h2, h3' : '.stats-header :is(h1,h2), h1.stats-header, h2.stats-header';
       const stop = runtime.watch(document.body, `${selector}, ${extra}`, node => {
         const source = node.isConnected && node.matches(selector) && !node.closest('.listing');
         if (source) sources.set(node, node.getAttribute('href'));
@@ -659,8 +720,12 @@ import { crateReferralURL } from "./crate-referral.js";
     });
   }
 
-  if (classic || nextInventory) { classicInventory(); return; }
-  if (backpack) { stats(); return; }
+  if (classic) { classicInventory(); return; }
+  if (backpack) {
+    globalThis.PriceDBBackpackTools?.onRoute(isNextInventory, () => classicInventory(true));
+    stats();
+    return;
+  }
   if (scrap) { scrapInventory(); return; }
   if (marketplace) { marketplaceItem(); return; }
 

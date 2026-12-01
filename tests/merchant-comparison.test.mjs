@@ -369,3 +369,29 @@ test('modern Market merchant and PriceDB buttons have matching size and decoded 
     report({sizes, icons: buttons.map(button => button.querySelector('img')?.naturalWidth > 0), priceSponsored: buttons[2].relList.contains('sponsored')});`);
   assert.deepEqual(result, {sizes: [[44,44],[44,44],[44,44]], icons: [true,true,true], priceSponsored: false});
 });
+
+const mayflowerStats = 'https://next.backpack.tf/stats?item=Mayflower%20Cosmetic%20Case&quality=Unique&priceindex=102';
+const mayflowerPrice = 'https://pricedb.io/item/5849%3B6%3Bc102';
+
+test('Next stats inserts the case actions inside Item Information without external price anchors', async () => {
+  const result = await fixture(mayflowerStats, `<main id="content"><section><header class="card__header__title">Item Information</header><div class="card__body" id="itemInfo"><strong>Mayflower Cosmetic Case #102</strong><button>View SCM</button></div></section></main>`, `
+    report({price: itemInfo.querySelector('.pdb-merchant-fallback')?.href, crate: links(itemInfo).some(url => url.startsWith('https://crate.tf/item/5849;6;c102?'))});`);
+  assert.deepEqual(result, {price: mayflowerPrice, crate: true});
+});
+
+test('Next profile mounts inside a floating item panel without an ARIA tooltip or Steam link', async () => {
+  const result = await fixture('https://next.backpack.tf/profiles/123', `<button class="item" id="tile">#102</button><div id="portal"></div>`, `
+    tile.dispatchEvent(new MouseEvent('mouseover', {bubbles:true}));
+    portal.innerHTML = '<div id="tip"><strong>Mayflower Cosmetic Case #102</strong><div>Level 1 Supply Crate</div><button>Aggs</button><footer>On Click: View Item History</footer></div>';
+    await wait(); report({price: tip.querySelector('.pdb-merchant-fallback')?.href, crate: links(tip).some(url => url.startsWith('https://crate.tf/item/5849;6;c102?'))});`);
+  assert.deepEqual(result, {price: mayflowerPrice, crate: true});
+});
+
+test('Classic popover merchant icons remain inside their own buttons under host image styles', async () => {
+  const result = await fixture('https://backpack.tf/profiles/123', `<style>.popover-content a img {position:absolute;margin-left:45px}</style><div id="backpack"><button class="item" id="tile" aria-describedby="tip"></button></div><div id="tip" class="popover" style="width:165px"><div class="popover-content"><a href="${listing}">Steam</a></div></div>`, `
+    tile.dispatchEvent(new MouseEvent('mouseover',{bubbles:true})); await wait();
+    const badges = [...tip.querySelectorAll('.pdb-merchant-icon')];
+    const inside = badges.every(a => {const b = a.getBoundingClientRect(), i = a.firstElementChild.getBoundingClientRect(), t = tip.getBoundingClientRect(); return i.left >= b.left && i.right <= b.right && b.right <= t.right;});
+    report({count:badges.length, inside});`);
+  assert.deepEqual(result, {count:6, inside:true});
+});

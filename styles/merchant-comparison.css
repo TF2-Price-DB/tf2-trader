@@ -181,3 +181,22 @@
     font-size: inherit;
   }
 }
+
+.pdb-merchant-inventory,
+.pdb-merchant-inventory .pdb-merchant-direct {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  gap: .25rem;
+}
+
+.pdb-merchant-inventory .pdb-merchant-direct { display: contents; }
+.pdb-merchant-inventory .pdb-merchant-icon { overflow: hidden; }
+.pdb-merchant-inventory a.pdb-merchant-icon img {
+  position: static;
+  display: block;
+  float: none;
+  margin: 0;
+  padding: 0;
+  transform: none;
+}
