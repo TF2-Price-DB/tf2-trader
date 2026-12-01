@@ -1,3 +1,4 @@
+import { siteIcons } from "../site-icons.js";
 import { crateReferralURL } from "./crate-referral.js";
 (async () => {
   'use strict';
@@ -66,24 +67,26 @@ import { crateReferralURL } from "./crate-referral.js";
 
   const brandIcons = new Map([["MC", "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAEtklEQVRIx5WUW2xUVRSGv3+fM1NKlUIvlApCoGDoA9haSSwYNcTGEH0QNLEGNd4vL8YHL/FVE30xmuiDSky8RGNCYuItUeiDgWDVljuFYNpSIBGn9DJop3Omc+bs5UNbGI1CXcneOVnZa/3n/9dF/Ie1tnQAaOYYYIcOd836AdysH+DQ4a5/zaOW629HUrOZbQSumgkoAgVgvRnXSJwDfpR0AFhpZpvNWC3xB9AraY+ZDUqyfwKptaWjGfjAe99uZrNuMzNSqVCpVEpxHBPHpSgI3ID3vtE5V1dRUUGSJBSLxZKkY865V83sK0m+HCQEbkiSZP2GDS1qb78R50T/wJBGR8bZsmUzixvqGB0dp6trb+WP+3rWNTWt4O67t9DUtILJyTzd3fvD3bv3tObz0RvOuRFgXzmDEEgniQ/WrVvLI4/eh3OOkZExnERtXc3Fh+3tbXzzdRftG9tobl6DJABuvW0jjY0N7Njx6Srv/YOSfmpt6UhmWTjAJPAX5YHa2hryUYG+vpPk8xEAixfX8ehjndTX13L06Amy2QsAVFSkufOu27lm6RKSxLcB9eUM3L9VfmjoDC88/wpPP/USO3d+Q5IkAExM5Hj9tbd56skXeevNHUxO5gGorr6a+roavPfVkhZdEWBw8Az9/UNksxf4+af9RFEBgGz2An19v5LLTdLTc5jx8WkWQgRhMNvW7ooAZobkkBzeG7PqmTck4dx0mPe+LOjibeW5QuZguvihKz1Km9lSYKC1paP4nwzmauVw8h4lpUaS5F3MPgY2Y6ZwWhJwZX8n6VK0LmUq9wsj8sbB3BTHsxGZdW04q0zZ7+eaGBluUim+Dml7COCcyGTO09t7hCBwDA6eATOcExN/5jh44BjzqyoZzowQF2MEROkK3h6d5OTECH8WPL79NoK2W/Ajo+jj92BooJEgWKbWlo6bzeyTVCpcmU6nASglCcWpYsHM8kEQLKqYVyEB3swKUQFLvFJb74RtWyERdn4cn53AL6yDs2fho/dQPrcH5zpDM/tF0svFYnzH1FRx3owUiaRDkgaSJLkjN5GrBlKSmiWtVhhUumVLURjgvccfPIDt2gXzq8AMRbkY6TMgE0qKgZ3Oua/Kij67URNJ3wVBUIPZc5i/xUpJGid85jzBzAy4TTdjDUvh6BHsQA8YDqd6zNxl+o5Lu99sO2bvW31Dla5dDqf6wUF4/32o5QYsmEdSMqxo2Inj8PmHKDt2Euc6g8sBNC5pAkhj9oSl05vofIhg2z0oFNbTiz9+Ajt9GuRgUS2mAKttgPExdLq/Eud65zIHBpQww8URAVOoMEmw6SbCe7fC8Hn8t1/D2OjMhhUsWAi4FGaVc5nkGOd+oBQ/YF9+UVP6eR8UItLPPA7LV6C2DfhcAV9dO71SkhI6dxbM51A4elmJMplTszINSZqwKFpmmeEazZ8fuLVr0IIFWNXVULUAM2GTEereC917UFI6gvSO5sBguthmAdJygxdl9jCVlfPc6lWwpBFcCh9F8Ntv2JkhFMfDOPcs0s45Afyto6DazO7HrBPv1wALgQCIBWMEwTGkHcD3M77/ZzNsQKoD1gPXAikgAk4BfchNYJ5Dh7v4C1UyKydhFTdNAAAAAElFTkSuQmCC"], ["SP", "iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAE+klEQVRIx7WVaWyVVRCGn/Mt92vv2u220Dbl0tKNtEqhgAQhLtVYoyYCYjQgqJHqP41BjRERjRqQmMgPQzAmxohGDe5aqAsUpUFpEERoxIW2SoXcIr177/J94w9btIhBjU5ykvNjzrwzc955B/5nU+dzyLS7x68WkANsV2fyvwH4Q3CAhWOnC/gSyP4dIO28HiK6wEKBACLLENmGyFrl2OWpawqQy/8lwM+LKkEEoEqJ87ju2JsUUuEovdLWjPtspT+rR6MNiTY38k9bJO3g2CZAqSj1ZMLyrzgWrNePll3IiUAFWc1kci4qDW521F61ZK237sIjQBxAqYkhjXMC5HQ0O1ucyvc/1je5ZXlX0w36ocrZxPILyImiwWcwr65EVfuNK92W2QT0Ai8DnSIS/yPInyqQyxVExTpVMfmhXY3XrX53xjIr7JuMEkEcmxojzd2zplAdDJz9NAJsBZ4Ajo9XM+EPZC7snLuEcGVl23szlq16dc6d1rBvEpo4KIS8dJxFoQDVQf9ZPBAcxwmIyCpgPTDpTIsy7e4CIAbYP/hDXLr7de9Ll92zsqtpSWnS5UVzHFCKbCZDs5mmdUrZhMLD4TBdH33M4OAgs1tbjQUXz19qWdYAsE5EMtpYSfcDZXvrrmDz1Y9M6264Zm40vwiFnGGIJCLMLPXizc+bkL0jwmd79rDlued44MEH6dyxwwRWAheN09QB1iCy8ebdzwS3Ny9tOemvKAVBiaCUwhFBj48wtWhiawD6+/vp7e1Fz3eTDTXzXncPkUikHLgJsDTgFWAIuDESCHY4Sr9UlGYpERhng+OQiY2gnYPUiUSSVCqFnufBN3024cQo8VgM4BJgmgbsFdiokGTazFtRmByej1K/Bx9jQzSVZs/ho+RsewJAQ309jY2NpEeGGdq2mSJnFLfHQyaTqRSRVn1NrSlAViHXJjVX+ZuBOUbEU5LvMnS0sZQ1TcO2bQ7s30+eoREqK8EyDZRSeL1epoZCxGIxKkpLuOO2W0lnMuzc1a3X19UNGGPD0Cao6kAmtvfwN4P7j59Uq4IlBWZhoR+3Jx+XaaAHSokXVPLoy528s7uXluoqggEv5SWFzLuggaef2oBt2/h8Po5++y0ej1tXSoWMsWmehlJJS3IvRB39E3U6PK8/Eps5oGuYhoFu6GhKodk5MnYBpw4O0LdvPyPKIpqDh5e1c+/y68/IxLSaGqqnTkXXdbcB2MAuoNdBvTK09f5kx+Jbtm7Pm940SJErbWcgDaaT47Z4D632ECHtF2qMMO+4pvNoromy4sIJGqRpGpqmAUT1NbUmQB/wpSiVPVRbyeLUgQGXODO/N4PVp3UPKIWRjtMxvIPbswcJ5U7hc9K876rj02whrlySuqoKgkUFiOOglLKBLPCaMbY0nN+16Bi9hc1Dd8U/3VSbC7ds8LcV77OmkHGEnrSfG/MM8pXDh1oVL3rmknJ72NZziAUzGiWeSqVqqyqkOOD7AkgAH+hn83rdMdhcFcHCDtfmwrWzsj8mDpoVn/9oFjuDiawnPTqqH6RErQ9cqb73hgTTlbHFGf7uyNfdgz+d2Hj1gtlvuPOs54G3gO/OuQ/S7W4EpXRxig17lI2+tsTq4NJyTv/cbIX7Q8pbVDRaWm2g63EFx8XO9dHX8w09WyO/re70X8v1eW3fKSi24O2vUJ91Q3ERsqXjH4f5z+xXi2b73UOGz7kAAAAASUVORK5CYII="], ["T↗", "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"]]);
 
-  function link(label, url) {
+  const officialIcons = { CT: siteIcons.crate, RS: siteIcons.rustskins, MT: siteIcons.merchant, PDB: siteIcons.priceDB };
+
+  function link(label, url, sponsored = true, mark = marks.get(label)) {
     const node = document.createElement('a');
     node.className = 'pdb-merchant-icon tf2t-site-ad-link';
-    node.dataset.merchant = marks.get(label);
+    node.dataset.merchant = mark;
     node.setAttribute('aria-label', label);
     node.title = label;
-    const mark = marks.get(label);
-    if (brandIcons.has(mark)) {
+    const src = officialIcons[mark] ?? (brandIcons.has(mark) && `data:image/png;base64,${brandIcons.get(mark)}`);
+    if (src) {
       const image = document.createElement('img');
       image.alt = '';
       image.width = image.height = 18;
-      image.src = `data:image/png;base64,${brandIcons.get(mark)}`;
+      image.src = src;
       image.onerror = () => { node.textContent = mark; };
       node.append(image);
     } else node.textContent = mark;
     node.href = url;
     node.target = '_blank';
-    node.rel = 'noopener noreferrer sponsored';
+    node.rel = sponsored ? 'noopener noreferrer sponsored' : 'noopener noreferrer';
     return node;
   }
 
@@ -203,12 +206,12 @@ import { crateReferralURL } from "./crate-referral.js";
     if (surface === 'stats') bar.classList.add('pdb-merchant-stats');
     const external = surface === 'scrap' || surface === 'marketplace';
     if (external) bar.classList.add('pdb-merchant-host', `pdb-merchant-${surface}-links`);
-    const fallback = document.createElement('a');
-    fallback.className = 'pdb-merchant-fallback';
-    fallback.target = '_blank';
-    fallback.rel = 'noopener noreferrer';
+    if (surface === 'market') bar.classList.add('pdb-merchant-steam-market');
+    const fallback = link('View on PriceDB', 'https://pricedb.io/', false, 'PDB');
+    fallback.classList.add('pdb-merchant-fallback');
     function priceLink(exact) {
-      fallback.textContent = exact ? 'View on PriceDB' : 'Search PriceDB';
+      fallback.title = exact ? 'View on PriceDB' : 'Search PriceDB';
+      fallback.setAttribute('aria-label', fallback.title);
       fallback.href = exact ? `https://pricedb.io/item/${encodeURIComponent(exact)}`
         : `https://pricedb.io/search?${new URLSearchParams({q: name})}`;
     }

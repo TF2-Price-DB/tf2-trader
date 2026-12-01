@@ -1,3 +1,4 @@
+import { siteIcons } from "@/utils/site-icons.js";
 import "@/styles/steam-profile-links.css";
 import { getSettingsFromBridge } from "@/utils/settings-bridge";
 
@@ -262,21 +263,21 @@ function addSidebarLinks(steam64: string) {
   const linksContainer = document.querySelector(".profile_item_links");
   if (!linksContainer) return;
 
-  const SITES: { label: string; url: string }[] = [
-    { label: "everyday.tf", url: `https://everyday.tf/inventory/${steam64}` },
-    { label: "backpack.tf", url: `https://backpack.tf/u/${steam64}` },
+  const SITES: { label: string; url: string; icon: string }[] = [
+    { label: "everyday.tf", url: `https://everyday.tf/inventory/${steam64}`, icon: siteIcons.everyday },
+    { label: "backpack.tf", url: `https://backpack.tf/u/${steam64}`, icon: siteIcons.backpack },
     {
       label: "next.backpack.tf",
-      url: `https://next.backpack.tf/profiles/${steam64}/user`,
+      url: `https://next.backpack.tf/profiles/${steam64}/user`, icon: siteIcons.nextBackpack,
     },
-    { label: "rep.tf", url: `https://rep.tf/${steam64}` },
-    { label: "steamhistory", url: `https://steamhistory.net/id/${steam64}` },
-    { label: "posts.tf", url: `https://posts.tf/users/${steam64}` },
+    { label: "rep.tf", url: `https://rep.tf/${steam64}`, icon: siteIcons.rep },
+    { label: "steamhistory", url: `https://steamhistory.net/id/${steam64}`, icon: siteIcons.steamHistory },
+    { label: "posts.tf", url: `https://posts.tf/users/${steam64}`, icon: siteIcons.posts },
     {
       label: "stntrading.eu",
-      url: `https://stntrading.eu/profiles/${steam64}`,
+      url: `https://stntrading.eu/profiles/${steam64}`, icon: siteIcons.stn,
     },
-    { label: "mannco.store", url: `https://mannco.store/store/${steam64}?r=pdb` },
+    { label: "mannco.store", url: `https://mannco.store/store/${steam64}?r=pdb`, icon: siteIcons.mannco },
   ];
 
   const section = document.createElement("div");
@@ -302,10 +303,12 @@ function addSidebarLinks(steam64: string) {
     span.className = "count_link_label";
     span.textContent = site.label;
 
-    const icon = document.createElement("span");
+    const icon = document.createElement("img");
     icon.className = "tf2trader-site-mark";
     icon.setAttribute("aria-hidden", "true");
-    icon.textContent = site.label === "next.backpack.tf" ? "N" : site.label[0].toUpperCase();
+    icon.alt = "";
+    icon.width = icon.height = 18;
+    icon.src = site.icon;
     a.append(icon, span);
     wrapper.appendChild(a);
     section.appendChild(wrapper);

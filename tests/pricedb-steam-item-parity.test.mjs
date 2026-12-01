@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runFixture } from './chromium-fixture.mjs';
+import { fixtureSiteIcons } from './site-icons-fixture.mjs';
 
 const crateReferral = (await readFile(new URL('../utils/parity/crate-referral.js', import.meta.url), 'utf8')).replaceAll('export function', 'function');
 
@@ -13,9 +14,9 @@ let page = new URL(${JSON.stringify(path.startsWith("https://") ? path : `https:
 const wait = () => new Promise(resolve => setTimeout(resolve, 100));
 const report = value => document.body.dataset.result = btoa(JSON.stringify(value));
 ${setup}
-new Function('location', ${JSON.stringify(crateReferral + "\n" + scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems();' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replace(/^import .*(?:steam-items-effects|crate-referral).*$/gm, '')).replaceAll('<', '\\u003c')})({
+new Function('location', 'siteIcons', ${JSON.stringify(crateReferral + "\n" + scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems();' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replace(/^import .*(?:steam-items-effects|crate-referral|site-icons).*$/gm, '')).replaceAll('<', '\\u003c')})({
   get origin() { return page.origin; }, get pathname() { return page.pathname; }, get href() { return page.href; },
-});
+}, ${JSON.stringify(files.includes('merchant-comparison') ? fixtureSiteIcons : {})});
 (async () => { await wait(); ${checks} })().catch(error => report({error: error.message}));
 </script>`);
 }
@@ -257,7 +258,7 @@ window.fetch = (...args) => { requests.push('fetch'); return Promise.reject(new 
 XMLHttpRequest.prototype.open = () => { requests.push('XHR'); throw new Error('Unexpected XHR'); };
 navigator.sendBeacon = () => { requests.push('beacon'); return false; };
 `, `
-const anchors = () => [...document.querySelectorAll('.pdb-merchant-icon')];
+const anchors = () => [...document.querySelectorAll('.pdb-merchant-icon:not(.pdb-merchant-fallback)')];
 const links = () => anchors().map(a => [a.getAttribute('aria-label'), a.href]);
 const before = links();
 const isolated = anchors().every(a => a.target === '_blank' && ['noopener', 'noreferrer', 'sponsored'].every(token => a.relList.contains(token)));
@@ -303,7 +304,7 @@ window.fetch = async (url, options) => {
 };`, `
 const before = calls.length;
 document.querySelector('.pdb-merchant-action')?.click(); await wait();
-const links = [...document.querySelectorAll('.pdb-merchant-icon')].map(a => a.href);
+const links = [...document.querySelectorAll('.pdb-merchant-icon:not(.pdb-merchant-fallback)')].map(a => a.href);
 report({before, calls, links});`);
     assert.deepEqual(result, {before:0, calls:[['https://pricedb.io/api/search?q=The+Sandvich','omit'], ['https://pricedb.io/item/42%3B6','omit']], links:[
       ...(verified ? ['https://mannco.store/item/440-the-sandvich?r=pdb&extra=1#buy', 'https://skinport.com/tf2/item/the-sandvich?r=pricedb'] : []),
@@ -321,7 +322,7 @@ test('Classic inventory popover shows tagged merchant links for the hovered key 
     document.querySelector('.item').dispatchEvent(new MouseEvent('mouseover', {bubbles:true}));
     document.querySelector('.pdb-merchant-action')?.click();
     await wait();
-    report({links: [...document.querySelectorAll('#tip .pdb-merchant-icon')].map(a => a.href), calls});
+    report({links: [...document.querySelectorAll('#tip .pdb-merchant-icon:not(.pdb-merchant-fallback)')].map(a => a.href), calls});
   `), {links: [
     'https://mannco.store/item/440-mann-co-supply-crate-key?r=pdb',
     'https://skinport.com/tf2/item/mann-co-supply-crate-key?r=pricedb',

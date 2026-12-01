@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runFixture } from './chromium-fixture.mjs';
+import { fixtureSiteIcons } from './site-icons-fixture.mjs';
 
 const crateReferral = (await readFile(new URL('../utils/parity/crate-referral.js', import.meta.url), 'utf8')).replaceAll('export function', 'function');
 const scripts = await Promise.all(['backpack-tools-runtime', 'merchant-comparison'].map(name =>
@@ -25,12 +26,13 @@ function fixture(url, markup, exercise, response = 'throw new Error("Unexpected 
     const go = path => { route = new URL(path, route); dispatchEvent(new PopStateEvent('popstate')); };
     const wait = (ms = 100) => new Promise(resolve => setTimeout(resolve, ms));
     const report = data => document.body.dataset.result = btoa(JSON.stringify(data));
-    const links = (root = document) => [...root.querySelectorAll('.pdb-merchant-icon')].map(a => a.href);
+    const links = (root = document) => [...root.querySelectorAll('.pdb-merchant-icon:not(.pdb-merchant-fallback)')].map(a => a.href);
     const requests = [];
     window.fetch = async (url, options) => { requests.push([String(url), options.credentials]); ${response} };
     const crate = ${JSON.stringify(crateReferral)};
+    const icons = ${JSON.stringify(fixtureSiteIcons)};
     for (const source of ${JSON.stringify(scripts.map(source => source.replace('export {};', ''))).replaceAll('<', '\\u003c')}) {
-      new Function('location', crate + '\\n' + source.replace(/^import .*crate-referral.*$/m, ''))({get href() {return route.href;}, get origin() {return route.origin;}, get pathname() {return route.pathname;}});
+      new Function('location', 'siteIcons', crate + '\\n' + source.replace(/^import .*(?:crate-referral|site-icons).*$/gm, ''))({get href() {return route.href;}, get origin() {return route.origin;}, get pathname() {return route.pathname;}}, icons);
     }
     (async () => { await wait(); ${exercise} })().catch(error => report({error: String(error)}));
   </script>`);
@@ -43,7 +45,7 @@ for (const modern of [false, true]) {
       <h2><span>${key}</span></h2><button>Native</button></main>
       <a id="native" href="https://mannco.store/item/440-other?r=existing">Native</a>`, `
       const bar = document.querySelector('.pdb-merchant-links');
-      const anchors = [...document.querySelectorAll('.pdb-merchant-icon')];
+      const anchors = [...document.querySelectorAll('.pdb-merchant-icon:not(.pdb-merchant-fallback)')];
       const initial = links();
       const positioned = ${modern} ? bar?.parentElement.previousElementSibling === host && !host.contains(bar) &&
         bar.getBoundingClientRect().top >= host.getBoundingClientRect().bottom && getComputedStyle(bar.parentElement).position === 'static' :
@@ -357,4 +359,13 @@ test('modern Strasbourg Scholar restores verified marketplace buttons and a Pric
     'https://merchant.tf/trade/strasbourg-scholar?ref=pricedb',
     'https://tradeit.gg/tf2/store?search=Strasbourg+Scholar&aff=pdb',
   ], price: 'https://pricedb.io/item/31427%3B6'});
+});
+
+test('modern Market merchant and PriceDB buttons have matching size and decoded site icons', async () => {
+  const result = await fixture(listing, `<main data-react-nav-root="CommunityTemplate"><section><h2>${key}</h2><button>Add to Watchlist</button></section></main>`, `
+    await wait(700);
+    const buttons = [document.querySelector('[data-merchant="RS"]'), document.querySelector('[data-merchant="MT"]'), document.querySelector('.pdb-merchant-fallback')];
+    const sizes = buttons.map(button => { const {width, height} = button.getBoundingClientRect(); return [width, height]; });
+    report({sizes, icons: buttons.map(button => button.querySelector('img')?.naturalWidth > 0), priceSponsored: buttons[2].relList.contains('sponsored')});`);
+  assert.deepEqual(result, {sizes: [[44,44],[44,44],[44,44]], icons: [true,true,true], priceSponsored: false});
 });
