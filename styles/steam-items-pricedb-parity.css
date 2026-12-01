@@ -156,3 +156,13 @@ button.pdb-item-badge:hover,
   outline-offset: 2px;
   box-shadow: 0 0 0 2px #25211e;
 }
+
+.pdb-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+  margin-block-start: .5rem;
+}
+.pdb-item-actions .pdb-item-price { margin-block: 0; }
+.pdb-item-actions button { font: inherit; cursor: pointer; }

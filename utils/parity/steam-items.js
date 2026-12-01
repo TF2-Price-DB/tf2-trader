@@ -258,7 +258,7 @@ export function mountSteamItems({ decorate = true } = {}) {
     let rendering = 0, renderAttempts = 0;
     // The captured two showcases contain 30 distinct class/instance pairs.
     const requestLimit = kind === 'profile' ? 32 : 24;
-    let scheduled, priceTimer, selected, menuTrigger, price, crateLink, marketPanel, marketItems;
+    let scheduled, priceTimer, selected, menuTrigger, price, priceRow, crateLink, marketPanel, marketItems;
     let hoverTimer, hoverTile, pending = 0;
     let marketName;
     if (kind === 'market') {
@@ -465,7 +465,6 @@ export function mountSteamItems({ decorate = true } = {}) {
         item = selected?.isConnected && (visible?.builtFor
           ? (visible.builtFor.element === selected || visible.builtFor === selected.rgItem) && describe(visible.builtFor, 440)
           : inventoryItem(selected));
-        inspect = findInspect(visible?.querySelector('.item_desc_actions, [id$="_item_actions"]'));
       } else if (kind === 'editor') {
         const popup = document.getElementById('trade_action_popup');
         const actions = popup?.querySelector('#trade_action_popup_itemactions');
@@ -474,6 +473,7 @@ export function mountSteamItems({ decorate = true } = {}) {
         inspect = findInspect(visible);
       }
       if (!item || !visible || (kind === 'inventory' && visible.querySelector('#pricedb-btn'))) {
+        priceRow?.remove();
         price?.remove();
         crateLink?.remove();
         return;
@@ -482,19 +482,25 @@ export function mountSteamItems({ decorate = true } = {}) {
       const url = item.sku ? `https://pricedb.io/item/${encodeURIComponent(item.sku)}` :
         `https://pricedb.io/search?${new URLSearchParams({ q: search })}`;
       const host = inspect?.parentElement ?? visible;
-      if (price?.href === url && price.parentElement === host && (!inspect || inspect.nextElementSibling === price)) return;
+      if (price?.href === url && (kind === 'inventory'
+        ? priceRow?.parentElement === visible && priceRow === visible.lastElementChild
+        : price.parentElement === host && (!inspect || inspect.nextElementSibling === price))) return;
+      priceRow?.remove();
       price?.remove();
       crateLink?.remove();
       price = owned('a', 'pdb-item-price', item.sku ? 'Check prices on PriceDB.io' : 'Search PriceDB.io for this item');
       price.href = url;
       price.target = '_blank';
       price.rel = 'noopener noreferrer';
-      if (inspect) {
+      if (kind === 'inventory') {
+        priceRow = owned('div', 'pdb-item-actions');
+        priceRow.append(price);
+        visible.append(priceRow);
+      } else if (inspect) {
         price.classList.add('pdb-item-price-adjacent');
         inspect.after(price);
       } else visible.append(price);
-      // The inventory detail panel already provides its own Crate.tf link.
-      const crateURL = kind === 'editor' && crateReferralURL(item.sku);
+      const crateURL = crateReferralURL(item.sku);
       if (crateURL) {
         crateLink = owned('a', 'pdb-item-price', 'View on Crate.tf (affiliate link)');
         crateLink.href = crateURL;

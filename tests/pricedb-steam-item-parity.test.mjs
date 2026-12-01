@@ -140,14 +140,35 @@ unusual.rgItem = ${JSON.stringify(sample)};
 const link = () => document.querySelector('.pdb-item-price')?.href ?? null;
 const before = link();
 key.click(); await wait(); const exact = link();
-const adjacent = document.querySelector('#inspect').nextElementSibling?.classList.contains('pdb-item-price');
+const bottom = document.querySelector('#iteminfo0').lastElementChild?.classList.contains('pdb-item-actions');
 unusual.click(); await wait(); const search = link();
 key.rgItem = {appid: 730}; key.click(); await wait();
-report({before, exact, adjacent, search, stale: link(), native: document.querySelector('.native')?.textContent});
+report({before, exact, bottom, search, stale: link(), native: document.querySelector('.native')?.textContent});
 `), {
-    before: null, exact: 'https://pricedb.io/item/5021%3B6', adjacent: true,
+    before: null, exact: 'https://pricedb.io/item/5021%3B6', bottom: true,
     search: 'https://pricedb.io/search?q=Burning+Flames+Team+Captain', stale: null, native: 'Steam details',
   });
+});
+
+test('Steam inventory puts an exact Crate.tf affiliate link beside PriceDB at the bottom', async () => {
+  const result = await fixture(items, '/id/a/inventory/', `
+    <div id="inventories"><div class="item" id="440_2_100"></div><div class="item" id="440_2_200"></div></div>
+    <div id="iteminfo0"><div class="item_desc_actions"><a href="steam://rungame/440/123">Inspect</a></div><div id="nativeMarket">Market and Sell</div></div>`, `
+    const [crate, plain] = document.querySelectorAll('.item');
+    crate.rgItem = {appid:440, market_hash_name:'Supply Crate #72', tags:[{category:'Series', internal_name:'series_72'}], app_data:{def_index:'5708',quality:'6'}};
+    plain.rgItem = {appid:440, market_hash_name:'Other Crate', app_data:{def_index:'5708',quality:'6'}};
+    `, `
+    crate.click(); await wait();
+    const row = document.querySelector('#iteminfo0').lastElementChild;
+    const links = [...row.querySelectorAll('a')].map(a => [a.href, a.relList.contains('sponsored')]);
+    const bottom = row.previousElementSibling?.id ?? null;
+    plain.click(); await wait();
+    report({bottom, links, remaining: document.querySelectorAll('a[href^="https://crate.tf/"]').length});
+    `);
+  assert.deepEqual(result, {bottom:'nativeMarket', links:[
+    ['https://pricedb.io/item/5708%3B6%3Bc72',false],
+    ['https://crate.tf/item/5708;6;c72?r=bliss&utm_source=pricedb&utm_medium=referral&utm_campaign=item_links',true],
+  ],remaining:0});
 });
 
 test('the offer editor action menu adds the exact PriceDB variant beside native Inspect and clears when reused', async () => {

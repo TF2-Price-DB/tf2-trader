@@ -60,7 +60,7 @@ const injectPricedbButton = async (assetId: string) => {
         if (found.exactCrateSku?.split(";").filter(part => !/^c\d/.test(part)).join(";") === sku) {
           crateURL = crateReferralURL(found.exactCrateSku);
         }
-        sku = found.sku;
+        if (crateURL && found.exactCrateSku) sku = found.exactCrateSku;
       }
 
       // The await above yields the event loop. If the user has since clicked a
@@ -80,13 +80,14 @@ const injectPricedbButton = async (assetId: string) => {
     const container = document.createElement("div");
     container.id = "pricedb-btn";
     container.setAttribute("data-asset", assetId);
-    container.style.cssText = "margin-bottom:10px;width:100%;";
+    container.className = "pdb-item-actions";
 
     const pricedbLink = document.createElement("a");
     pricedbLink.href = `https://pricedb.io/item/${encodeURIComponent(sku)}`;
     pricedbLink.target = "_blank";
     pricedbLink.textContent = "Check prices on PriceDB.io";
-    pricedbLink.style.cssText = "color:yellow;display:block;";
+    pricedbLink.className = "pdb-item-price";
+    pricedbLink.rel = "noopener noreferrer";
     container.appendChild(pricedbLink);
 
     if (crateURL) {
@@ -95,7 +96,7 @@ const injectPricedbButton = async (assetId: string) => {
       crateLink.rel = "noopener noreferrer sponsored";
       crateLink.target = "_blank";
       crateLink.textContent = "View on Crate.tf (affiliate link)";
-      crateLink.style.cssText = "color:#67C1F5;display:block;margin-top:3px;";
+      crateLink.className = "pdb-item-price";
       container.appendChild(crateLink);
     }
 
@@ -103,10 +104,7 @@ const injectPricedbButton = async (assetId: string) => {
       const autobotBtn = document.createElement("button");
       autobotBtn.textContent = "Copy !add";
       autobotBtn.title = `!add sku=${sku}`;
-      autobotBtn.style.cssText =
-        "background:#1a3a1a;border:1px solid #67d45e;color:#67d45e;" +
-        "padding:4px 10px;border-radius:4px;cursor:pointer;font-size:13px;" +
-        "display:block;margin-top:6px;";
+      autobotBtn.className = "pdb-item-price";
       autobotBtn.addEventListener("click", () => {
         navigator.clipboard.writeText(`!add sku=${sku}`);
         autobotBtn.textContent = "Copied!";
@@ -115,17 +113,7 @@ const injectPricedbButton = async (assetId: string) => {
       container.appendChild(autobotBtn);
     }
 
-    const descBlock = activePanel.querySelector<HTMLElement>(
-      ".item_desc_description, .item_desc_description_block",
-    );
-    const wikiLink = activePanel.querySelector<HTMLAnchorElement>(
-      'a[href*="itemredirect.php"]',
-    );
-    if (descBlock?.parentElement) {
-      descBlock.parentElement.insertBefore(container, descBlock);
-    } else if (wikiLink?.parentElement) {
-      wikiLink.parentElement.insertBefore(container, wikiLink);
-    }
+    activePanel.append(container);
   } finally {
     inProgressAssets.delete(assetId);
   }
@@ -231,7 +219,7 @@ export default defineContentScript({
 
     if (inventoryContainer) {
       let setupDone = false;
-      const observer = new MutationObserver(() => {
+      const initialize = () => {
         if (setupDone) return;
         const win = window as any;
         const userSteamId = win.UserYou?.strSteamId;
@@ -251,9 +239,10 @@ export default defineContentScript({
           processInventory();
           observeItemSelection();
         }
-      });
-
+      };
+      const observer = new MutationObserver(initialize);
       observer.observe(inventoryContainer, { childList: true, subtree: true });
+      initialize();
     }
   },
 });
