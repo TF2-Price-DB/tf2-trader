@@ -122,3 +122,11 @@ test('Classic blue bolt matches the native trade button geometry', async () => {
   </script>`);
   assert.deepEqual(result, {geometry:[25,24,'4px 4px 0px 0px'],native:[25,24,'4px 4px 0px 0px'],tip:'1 Click'});
 });
+
+test('Everyday profile shortcut bundles the Eclipse header emblem', async () => {
+  const { fixtureSiteIcons } = await import('./site-icons-fixture.mjs');
+  const [mime, encoded] = fixtureSiteIcons.everyday.split(',');
+  assert.equal(mime, 'data:image/svg+xml;base64');
+  const artwork = Buffer.from(encoded, 'base64').toString('utf8');
+  assert.match(artwork, /<title>everyday\.tf Eclipse emblem<\/title>/);
+});
