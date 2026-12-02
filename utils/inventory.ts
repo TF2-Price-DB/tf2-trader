@@ -7,8 +7,8 @@ const getQualityFromTags = (item: SteamItem): number => {
     const qualityTag = item.tags.find((tag: any) => tag.category === "Quality");
     if (qualityTag) {
       return (
-        TAG_TO_QUALITY[qualityTag.localized_tag_name] ??
-        TAG_TO_QUALITY[qualityTag.internal_name] ??
+        TAG_TO_QUALITY[qualityTag.localized_tag_name ?? ""] ??
+        TAG_TO_QUALITY[qualityTag.internal_name ?? ""] ??
         6
       );
     }

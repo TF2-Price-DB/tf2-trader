@@ -1,0 +1,169 @@
+.item_showcase_item .item_image:has(+ .pdb-showcase-render) {
+  display: none;
+}
+
+.item_showcase_item .pdb-showcase-render {
+  object-fit: contain;
+}
+
+.pdb-item-markers {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  pointer-events: none;
+}
+
+:where(.item, .trade_item, .item_showcase_item, .market_listing_item_img_container):has(> .pdb-item-overlay) {
+  position: relative;
+}
+
+.pdb-item-overlay {
+  position: absolute;
+  inset-block-end: 2px;
+  inset-inline: 4%;
+  z-index: 1;
+}
+
+/* Steam's full-tile inventory link sits at z-index 2. Only preview controls take pointer events. */
+.item:has(> .inventory_item_link) > .pdb-item-overlay {
+  z-index: 3;
+}
+
+.pdb-item-lowcraft {
+  color: #eee;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 1px 2px #000, 0 0 2px #000;
+  user-select: none;
+}
+
+.pdb-item-spell {
+  inline-size: 14px;
+  block-size: 20px;
+  flex: none;
+}
+
+.pdb-item-overlay .pdb-item-lowcraft { order: 1; }
+.pdb-item-overlay .pdb-item-spell { margin-inline-end: auto; }
+
+.pdb-item-badge,
+.pdb-item-close {
+  background: #2d2d2d;
+  border: 1px solid #515151;
+  border-radius: 0.375rem;
+  color: #fff;
+  padding: 0 0.18rem;
+  font-family: inherit;
+  font-size: .625rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.pdb-item-strange { color: #ffd4b8; border-color: #d99569; }
+.pdb-item-uncraft { border-style: dashed; }
+.pdb-item-effect { color: #eccdff; border-color: #ca9ef0; }
+
+button.pdb-item-badge,
+.pdb-item-close {
+  cursor: pointer;
+  pointer-events: auto;
+  min-inline-size: 18px;
+  min-block-size: 18px;
+}
+
+.pdb-merchant-panel a {
+  color: #67d45e;
+  text-decoration: underline;
+}
+
+.pdb-item-price {
+  display: inline-block;
+  margin-block: 0.5rem;
+  background: #2d2d2d;
+  border: 1px solid #515151;
+  border-radius: 0.375rem;
+  padding: 0.125rem 0.4rem;
+  color: #fff;
+  text-decoration: none;
+}
+
+.pdb-item-price:hover { background: #323e31; color: #fff; }
+
+.pdb-item-price-adjacent { margin-inline: 0.5rem; }
+#trade_action_popup .pdb-item-price { display: block; }
+
+.pdb-item-preview,
+.pdb-merchant-panel,
+.pdb-market-variants {
+  background: #242424;
+  color: #fff;
+  border: 1px solid #515151;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  font-family: inherit;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.pdb-item-preview {
+  box-sizing: border-box;
+  text-align: center;
+  inline-size: min(19rem, calc(100vw - 2rem));
+  padding: 1rem;
+}
+
+.pdb-item-preview::backdrop { background: #0009; }
+.pdb-item-preview-source { color: #d2c8bd; }
+.pdb-item-preview .pdb-item-close { padding: .3rem .75rem; font-size: .8125rem; }
+
+button.pdb-item-badge:hover,
+.pdb-item-close:hover { background: #323e31; }
+
+.pdb-item-preview-image {
+  display: block;
+  inline-size: 94px;
+  block-size: 94px;
+  margin: 0.5rem auto;
+}
+
+.pdb-market-variants,
+.pdb-merchant-action,
+.pdb-merchant-panel { margin-block: 0.5rem; }
+
+.pdb-market-variant {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .375rem;
+  padding-block: .25rem;
+}
+
+.pdb-market-variants-label { cursor: pointer; font-weight: 700; }
+.pdb-market-variants[open] .pdb-market-variants-label {
+  margin-block-end: .375rem;
+  padding-block-end: .375rem;
+  border-block-end: 1px solid #515151;
+}
+
+.pdb-item-markers button:focus-visible,
+.pdb-item-close:focus-visible,
+.pdb-item-price:focus-visible,
+.pdb-market-variants :focus-visible,
+.pdb-merchant-panel a:focus-visible {
+  outline: 2px solid #67d45e;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #242424;
+}
+
+.pdb-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem;
+  margin-block-start: .5rem;
+}
+.pdb-item-actions .pdb-item-price { margin-block: 0; }
+.pdb-item-actions .pdb-item-price:first-child { border-color: #67d45e; color: #67d45e; }
+.pdb-item-actions button { font: inherit; cursor: pointer; }

@@ -1,0 +1,30 @@
+[data-pdb-crate="compare"] {
+  display: flex;
+  margin-block-start: .75rem;
+}
+
+[data-pdb-crate="compare"] a,
+a[data-pdb-crate="drop"] {
+  border: 1px solid #515151;
+  border-radius: .3rem;
+  background: #2d2d2d;
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+[data-pdb-crate="compare"] a { padding: .45rem .75rem; }
+a[data-pdb-crate="drop"] {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.5rem;
+  padding-inline: .4rem;
+  font-size: .75rem;
+}
+
+[data-pdb-crate="compare"] a:hover,
+a[data-pdb-crate="drop"]:hover { background: #323e31; text-decoration: underline; }
+
+[data-pdb-crate="compare"] a:focus-visible,
+a[data-pdb-crate="drop"]:focus-visible { outline: 2px solid #67d45e; outline-offset: 2px; }

@@ -1,3 +1,4 @@
+import { addAttributesToElement } from "./inventory";
 import { SteamItem, Currencies } from "@/types";
 
 export function isRareTF2Key(item: SteamItem): boolean {
@@ -143,6 +144,5 @@ export function stringToCurrencies(string: string): Currencies | null {
 }
 
 export function addAttributes(item: SteamItem, itemEl: HTMLElement): void {
-  const attributes = getItemAttributes(item);
-  addAttributesToElement(itemEl, attributes);
+  addAttributesToElement(itemEl, item);
 }
