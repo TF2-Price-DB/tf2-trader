@@ -1,4 +1,4 @@
-import { crateReferralURL } from "@/utils/parity/crate-referral.js";
+import { crateItemURL } from "@/utils/parity/crate-referral.js";
 import { getEffectID } from "@/utils";
 import { getSettings } from "@/utils/settings";
 
@@ -94,7 +94,7 @@ export default defineContentScript({
       option.onmouseleave = () => (option.style.background = "");
 
       menu.appendChild(option);
-      const crateURL = crateReferralURL(sku);
+      const crateURL = crateItemURL(sku);
       if (crateURL) {
         const crate = option.cloneNode() as HTMLAnchorElement;
         crate.href = crateURL;

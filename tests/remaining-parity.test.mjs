@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { priceDBSearchURL } from '../utils/address-search.ts';
+import { addressSearchURL } from '../utils/address-search.ts';
 import { applyDraft, canPrepareDraft, readListingDraft } from '../utils/listing-draft.ts';
 test('Steam shortcuts and showcases have a packaged entrypoint and partner links include everyday.tf', async () => {
   const entry = await readFile(new URL('../entrypoints/steam-item-shortcuts.content.ts', import.meta.url), 'utf8');
@@ -10,8 +10,17 @@ test('Steam shortcuts and showcases have a packaged entrypoint and partner links
   assert.ok(partners.includes('https://everyday.tf/inventory/%steamid%'));
 });
 test('address search encodes the query instead of navigating to a typed URL', async () => {
-  assert.equal(priceDBSearchURL(' https://example.com/?foo&bar '), 'https://pricedb.io/search?q=https%3A%2F%2Fexample.com%2F%3Ffoo%26bar');
-  assert.equal(priceDBSearchURL(' '), 'https://pricedb.io/');
+  assert.equal(addressSearchURL(' https://example.com/?foo&bar '), 'https://pricedb.io/search?q=https%3A%2F%2Fexample.com%2F%3Ffoo%26bar');
+  assert.equal(addressSearchURL(' '), 'https://pricedb.io/');
+});
+test('address search routes the cratetf prefix to Crate.tf and encodes the term', () => {
+  assert.equal(addressSearchURL('cratetf abom'), 'https://crate.tf/items?search=abom');
+  assert.equal(addressSearchURL('  CrateTF  Mann Co. & + #51  '), 'https://crate.tf/items?search=Mann+Co.+%26+%2B+%2351');
+});
+test('address search keeps ordinary and incomplete prefix queries on PriceDB', () => {
+  assert.equal(addressSearchURL('abom'), 'https://pricedb.io/search?q=abom');
+  assert.equal(addressSearchURL('cratetf'), 'https://pricedb.io/search?q=cratetf');
+  assert.equal(addressSearchURL('cratetf-tools abom'), 'https://pricedb.io/search?q=cratetf-tools+abom');
 });
 test('listing input rejects conflicting fields and invalid currency or asset identities', async () => {
   const base = 'partner=123&listing_intent=1&listing_currencies_keys=2&listing_currencies_metal=1.33&for_item=440_2_123';

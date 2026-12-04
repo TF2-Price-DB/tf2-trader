@@ -1,4 +1,4 @@
-import { crateReferralURL, steamCrateSeries } from "./crate-referral.js";
+import { crateItemURL, steamCrateSeries } from "./crate-referral.js";
 import { effectEntries, pdbSteamEffectIds } from "./steam-items-effects.js";
 /** @param {{ decorate?: boolean, loadEffects?: () => Promise<unknown> }} [options] */
 export function mountSteamItems({ decorate = true, loadEffects = undefined } = {}) {
@@ -502,7 +502,7 @@ export function mountSteamItems({ decorate = true, loadEffects = undefined } = {
         price.classList.add('pdb-item-price-adjacent');
         inspect.after(price);
       } else visible.append(price);
-      const crateURL = crateReferralURL(item.sku);
+      const crateURL = crateItemURL(item.sku);
       if (crateURL) {
         crateLink = owned('a', 'pdb-item-price', 'View on Crate.tf (affiliate link)');
         crateLink.href = crateURL;
