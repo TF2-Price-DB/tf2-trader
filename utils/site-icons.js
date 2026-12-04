@@ -1,4 +1,4 @@
-import everyday from "../assets/site-icons/everyday.png?inline";
+import everyday from "../assets/site-icons/everyday.svg?inline";
 import backpack from "../assets/site-icons/backpack.png?inline";
 import nextBackpack from "../assets/site-icons/nextBackpack.png?inline";
 import rep from "../assets/site-icons/rep.png?inline";
