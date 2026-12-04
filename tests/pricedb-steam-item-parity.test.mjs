@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { runFixture } from './chromium-fixture.mjs';
+import { crateFixtureSource, runFixture } from './chromium-fixture.mjs';
 import { fixtureSiteIcons } from './site-icons-fixture.mjs';
 
 const paths = (await readFile(new URL('../utils/parity/merchant-icon-paths.js', import.meta.url), 'utf8')).replace('export const', 'const');
-const crateReferral = (await readFile(new URL('../utils/parity/crate-referral.js', import.meta.url), 'utf8')).replaceAll('export function', 'function');
+const crateSource = await crateFixtureSource();
 
 async function fixture(files, path, html, setup, checks) {
   const scripts = await Promise.all(files.map(file => readFile(new URL(`../utils/parity/${file}.js`, import.meta.url), 'utf8').catch(e => { if (e.code !== 'ENOENT') throw e; return ''; })));
@@ -15,7 +15,7 @@ let page = new URL(${JSON.stringify(path.startsWith("https://") ? path : `https:
 const wait = () => new Promise(resolve => setTimeout(resolve, 100));
 const report = value => document.body.dataset.result = btoa(JSON.stringify(value));
 ${setup}
-new Function('location', 'siteIcons', ${JSON.stringify(paths + "\n" + crateReferral + "\n" + scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems(window.effectFixtureOptions);' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replaceAll('export function', 'function').replace(/^import .*(?:steam-items-effects|crate-referral|site-icons|merchant-icon-paths).*$/gm, '')).replaceAll('<', '\\u003c')})({
+new Function('location', 'siteIcons', ${JSON.stringify(paths + "\n" + crateSource + "\n" + scripts.map((source, index) => files[index] === 'steam-items' ? source.replace('export function', 'function') + '\nmountSteamItems(window.effectFixtureOptions);' : source).join('\n').replaceAll('export {};', '').replace('export const pdbSteamEffectIds', 'const pdbSteamEffectIds').replaceAll('export function', 'function').replace(/^import .*(?:steam-items-effects|crate-referral|site-icons|merchant-icon-paths).*$/gm, '')).replaceAll('<', '\\u003c')})({
   get origin() { return page.origin; }, get pathname() { return page.pathname; }, get href() { return page.href; },
 }, ${JSON.stringify(files.includes('merchant-comparison') ? fixtureSiteIcons : {})});
 (async () => { await wait(); ${checks} })().catch(error => report({error: error.message}));
@@ -151,7 +151,7 @@ report({before, exact, bottom, search, stale: link(), native: document.querySele
   });
 });
 
-test('Steam inventory puts an exact Crate.tf affiliate link beside PriceDB at the bottom', async () => {
+test('Steam inventory puts an exact Crate.tf link beside PriceDB at the bottom', async () => {
   const result = await fixture(items, '/id/a/inventory/', `
     <div id="inventories"><div class="item" id="440_2_100"></div><div class="item" id="440_2_200"></div></div>
     <div id="iteminfo0"><div class="item_desc_actions"><a href="steam://rungame/440/123">Inspect</a></div><div id="nativeMarket">Market and Sell</div></div>`, `
@@ -168,7 +168,7 @@ test('Steam inventory puts an exact Crate.tf affiliate link beside PriceDB at th
     `);
   assert.deepEqual(result, {bottom:'nativeMarket', links:[
     ['https://pricedb.io/item/5708%3B6%3Bc72',false],
-    ['https://crate.tf/item/5708;6;c72?r=bliss&utm_source=pricedb&utm_medium=referral&utm_campaign=item_links',true],
+    ['https://crate.tf/item/5708-6-c72?r=bliss',true],
   ],remaining:0});
 });
 

@@ -1,4 +1,4 @@
-import { crateReferralURL } from "@/utils/parity/crate-referral.js";
+import { crateItemURL } from "@/utils/parity/crate-referral.js";
 import { createEffectCache } from "@/utils/parity/steam-items-effects.js";
 import { priceDBSearchURL } from "@/utils/address-search";
 
@@ -72,7 +72,7 @@ export default defineBackground(() => {
             const item = withSeries ?? results[0];
             const normalize = (name: string) => name.replace(/\bSeries\s+(?=#\d)/i, "").trim().toLowerCase();
             const exact = results.filter(r => typeof r?.name === "string" && normalize(r.name) === normalize(q));
-            const exactCrateSku = data?.data?.hasMore === false && exact.length === 1 && crateReferralURL(exact[0].sku)
+            const exactCrateSku = data?.data?.hasMore === false && exact.length === 1 && crateItemURL(exact[0].sku)
               ? exact[0].sku as string : undefined;
             const price = item.sell ?? item.buy ?? {};
             const keys = typeof price?.keys === "number" ? price.keys : 0;

@@ -1,6 +1,6 @@
 import { merchantIconPaths } from "./merchant-icon-paths.js";
 import { siteIcons } from "../site-icons.js";
-import { crateReferralURL } from "./crate-referral.js";
+import { crateItemURL } from "./crate-referral.js";
 (async () => {
   'use strict';
   function parseURL(value, base) {
@@ -52,6 +52,8 @@ import { crateReferralURL } from "./crate-referral.js";
   const namesBySku = new Map(items.map(([name, , sku]) => [sku, name]));
   const wears = ['Factory New', 'Minimal Wear', 'Field-Tested', 'Well-Worn', 'Battle Scarred'];
   const skuPattern = /^\d{1,8};\d{1,2}(?:;[a-z0-9-]+){0,12}$/;
+  const crateName = name => /\b(?:crate|case)(?: #\d+)?$/i.test(name);
+  const numberedSeries = name => / #([1-9]\d{0,7})$/.exec(name)?.[1];
   const selector = '#largeiteminfo .market_listing_item_name, h1, h2, [role="heading"]';
   let observer, control, pending, marketHeading, companion, currentName, currentPath;
 
@@ -203,16 +205,18 @@ import { crateReferralURL } from "./crate-referral.js";
     }
     if (requiredModifiers?.some(modifier => !sku.split(';').includes(modifier))) return;
     const url = `https://pricedb.io/item/${encodeURIComponent(sku)}`;
+    const crate = crateItemURL(sku) && name ? { name, sku, destinations: [] } : undefined;
     const template = document.createElement('template');
-    template.innerHTML = await read(url, 'text/html', 512 * 1024, signal);
+    try { template.innerHTML = await read(url, 'text/html', 512 * 1024, signal); }
+    catch { return crate; }
     const links = Array.from(template.content.querySelectorAll('a[href]'), a => parseURL(a.getAttribute('href'))).filter(Boolean);
     const steamNames = new Set(links.map(steamName).filter(Boolean));
-    if (!useSkuService && (steamNames.size !== 1 || (name && !steamNames.has(name)))) return;
+    if (!useSkuService && (steamNames.size !== 1 || (name && !steamNames.has(name)))) return crate;
     if (useSkuService || !name) {
       const canonical = template.content.querySelectorAll('link[rel="canonical"][href]');
       const identity = canonical.length === 1 && parseURL(canonical[0].getAttribute('href'));
       if (identity?.origin !== 'https://pricedb.io' || identity.username || identity.password ||
-        decodeURIComponent(identity.pathname) !== `/item/${sku}`) return;
+        decodeURIComponent(identity.pathname) !== `/item/${sku}`) return crate;
       name ??= steamNames.values().next().value;
       if (!name || name.length > 200) return;
     }
@@ -231,10 +235,11 @@ import { crateReferralURL } from "./crate-referral.js";
     const bar = comparison(name);
     const direct = bar.querySelector('.pdb-merchant-direct');
     const addCrate = exact => {
-      const url = crateReferralURL(exact);
-      if (url && !direct.querySelector('[data-merchant="CT"]')) direct.append(link('Crate.tf', url));
+      const url = crateItemURL(exact);
+      if (url && !direct.querySelector('[data-merchant="CT"]')) direct.append(link('Crate.tf (affiliate link)', url, true, 'CT'));
     };
-    addCrate(sku ?? skuByName.get(name));
+    const candidate = sku ?? skuByName.get(name);
+    addCrate(candidate && !requiredModifiers?.some(modifier => !candidate.split(';').includes(modifier)) ? candidate : undefined);
     if (surface === 'inventory') bar.classList.add('pdb-merchant-inventory');
     if (surface === 'stats') bar.classList.add('pdb-merchant-stats');
     const external = surface === 'scrap' || surface === 'marketplace';
@@ -268,6 +273,7 @@ import { crateReferralURL } from "./crate-referral.js";
         action.hidden = true;
         status.textContent = direct.childElementCount ? '' : 'No verified direct links found.';
       };
+      const marketCrate = location.origin === steam && !sku && crateName(name);
       async function resolve() {
         clearTimeout(scheduled);
         if (pending || !bar.isConnected || !valid()) return;
@@ -279,7 +285,7 @@ import { crateReferralURL } from "./crate-referral.js";
         status.textContent = 'Checking PriceDB…';
         const timeout = setTimeout(() => controller.abort(), 7000);
         let result;
-        try { result = await discover(name, sku, controller.signal, Boolean(surface && surface !== 'market'), requiredModifiers); } catch { /* No exact link is safer than a guess. */ }
+        try { result = await discover(name, sku, controller.signal, marketCrate || Boolean(surface && surface !== 'market'), requiredModifiers); } catch { /* No exact link is safer than a guess. */ }
         finally { clearTimeout(timeout); }
         if (pending !== controller) return;
         pending = undefined;
@@ -299,7 +305,7 @@ import { crateReferralURL } from "./crate-referral.js";
       action.addEventListener('click', event => {
         if (event.isTrusted || document.location.protocol === 'file:') void resolve();
       });
-      if (surface && surface !== 'scrap') scheduled = setTimeout(resolve, 300);
+      if (marketCrate || (surface && surface !== 'scrap')) scheduled = setTimeout(resolve, 300);
     }
     if (before?.parentElement === anchor) anchor.insertBefore(bar, before);
     else if (after) anchor.after(bar); else anchor.append(bar);
@@ -499,12 +505,14 @@ import { crateReferralURL } from "./crate-referral.js";
   function attach(anchor) {
     if (anchor?.textContent.trim() !== currentName || control?.isConnected) return;
     const name = currentName;
+    const series = crateName(name) && numberedSeries(name);
+    const modifiers = series ? [`c${series}`] : undefined;
     marketHeading = anchor;
     const reactRoot = anchor.closest('[data-react-nav-root]');
     const card = reactRoot && marketCard(anchor, reactRoot);
     if (card) {
       if (!marketReady) return;
-      control = mount(name, card, () => listingName() === name && anchor.isConnected && anchor.textContent.trim() === name, false, undefined, 'market');
+      control = mount(name, card, () => listingName() === name && anchor.isConnected && anchor.textContent.trim() === name, false, undefined, 'market', modifiers);
       return;
     }
     if (reactRoot) {
@@ -513,7 +521,7 @@ import { crateReferralURL } from "./crate-referral.js";
       companion.className = 'pdb-merchant-market';
       reactRoot.after(companion);
     }
-    control = mount(name, companion ?? anchor, () => listingName() === name && anchor.isConnected && anchor.textContent.trim() === name, !companion, undefined, reactRoot ? 'market' : undefined);
+    control = mount(name, companion ?? anchor, () => listingName() === name && anchor.isConnected && anchor.textContent.trim() === name, !companion, undefined, reactRoot ? 'market' : undefined, modifiers);
   }
 
   function classicInventory(nextInventory = false) {
@@ -705,15 +713,18 @@ import { crateReferralURL } from "./crate-referral.js";
         const base = routeName.replace(/\s+\|\s+/g, ' ');
         if (!base || base.length > 200) return [];
         const effect = ['Unusual', 'Decorated Weapon'].includes(quality) ? routeItem[4] : undefined;
-        if (routeItem[4] && !effect) return [];
+        const crateSeries = quality === 'Unique' && crateName(base) && /^[1-9]\d{0,7}$/.test(routeItem[4] ?? '') ? routeItem[4] : undefined;
+        if (routeItem[4] && !effect && !crateSeries) return [];
+        if (crateSeries && numberedSeries(base) && numberedSeries(base) !== crateSeries) return [];
         const wear = wears.findIndex(label => base.endsWith(` (${label})`)) + 1;
-        const modifiers = [...(effect ? [`u${effect}`] : []), ...(wear ? [`w${wear}`] : []),
+        const modifiers = [...(effect ? [`u${effect}`] : []), ...(crateSeries ? [`c${crateSeries}`] : []), ...(wear ? [`w${wear}`] : []),
           ...(routeItem[3] === 'Non-Craftable' ? ['uncraftable'] : [])];
         const headings = document.querySelectorAll('.stats-header :is(h1,h2), h1.stats-header, h2.stats-header');
         for (const [node, href] of sources) {
           if (!node.isConnected || node.getAttribute('href') !== href || stale.get(node) === href || node.closest('.listing')) continue;
           const marketName = steamName(parseURL(href));
-          const expected = quality === 'Unique' || quality === 'Decorated Weapon' ? base : `${quality} ${base}`;
+          const seriesName = crateSeries && !numberedSeries(base) ? `${base} #${crateSeries}` : base;
+          const expected = quality === 'Unique' || quality === 'Decorated Weapon' ? seriesName : `${quality} ${base}`;
           if (effect && marketName === `Unusual ${base}`) {
             const names = new Set([...headings].map(heading => heading.textContent.trim().replace(/\s+\|\s+/g, ' ').replace(/\s+/g, ' '))
               .filter(title => title.length <= 200 && title.endsWith(` ${base}`) && title !== marketName));
