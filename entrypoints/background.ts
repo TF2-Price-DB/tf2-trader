@@ -1,6 +1,6 @@
 import { crateItemURL } from "@/utils/parity/crate-referral.js";
 import { createEffectCache } from "@/utils/parity/steam-items-effects.js";
-import { priceDBSearchURL } from "@/utils/address-search";
+import { addressSearchURL } from "@/utils/address-search";
 
 export default defineBackground(() => {
   const effectCacheKey = "pdbSteamEffectsV1";
@@ -8,9 +8,9 @@ export default defineBackground(() => {
     load: async () => (await browser.storage.local.get(effectCacheKey))[effectCacheKey],
     save: (value: unknown) => browser.storage.local.set({ [effectCacheKey]: value }),
   });
-  browser.omnibox?.setDefaultSuggestion({ description: "Search TF2 item prices on PriceDB" });
+  browser.omnibox?.setDefaultSuggestion({ description: "Search PriceDB, or type cratetf followed by a search term" });
   browser.omnibox?.onInputEntered.addListener((text, disposition) => {
-    const url = priceDBSearchURL(text);
+    const url = addressSearchURL(text);
     const navigation = disposition === "currentTab" ? browser.tabs.update({ url })
       : browser.tabs.create({ url, active: disposition !== "newBackgroundTab" });
     void navigation.catch(() => {});
