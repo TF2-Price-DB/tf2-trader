@@ -1,0 +1,11 @@
+#tf2trader_profile_links a {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+}
+.tf2trader-site-mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}

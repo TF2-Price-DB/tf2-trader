@@ -1,3 +1,5 @@
+import "@/styles/backpack-listing-draft.css";
+import { listingDraftURL } from "./listing-draft";
 import { Currencies } from "@/types";
 
 export const refinedToKeys = (refValue: number, keyValue: number): number => {
@@ -64,178 +66,84 @@ const stringToCurrencies = (str: string | undefined): Currencies | null => {
   const currencies: Currencies = {};
 
   for (const price of prices) {
-    const match = price.trim().match(/^([\d\.]+) (\w+)$/i);
-    if (!match) continue;
+    const match = price.trim().match(/^(\d+(?:\.\d+)?) (keys?|metal|ref)$/i);
+    if (!match) return null;
 
     const value = parseFloat(match[1]);
     const currency = match[2].toLowerCase();
 
-    if (isNaN(value)) continue;
-
-    if (["keys", "key"].includes(currency)) currencies.keys = value;
-    if (["metal", "ref"].includes(currency)) currencies.metal = value;
+    const field = currency.startsWith("key") ? "keys" : "metal";
+    if (currencies[field] !== undefined) return null;
+    currencies[field] = value;
   }
 
   return Object.keys(currencies).length === 0 ? null : currencies;
 };
 
+function nextOrderIntent(listing: HTMLElement, header: Element | null) {
+  const sell = header?.querySelector(".text-sell");
+  const buy = header?.querySelector(".text-buy");
+  if (sell || buy) return sell && buy ? null : sell ? "sell" : "buy";
+  for (let parent = listing.parentElement, depth = 0; parent && depth < 5; parent = parent.parentElement, depth++) {
+    const headings = [...parent.querySelectorAll("h2, h3, h4, .card__header__title")]
+      .filter(node => !node.closest(".listing") && /^(Buy|Sell) Orders\b/i.test(node.textContent.trim()));
+    const intents = new Set(headings.map(node => /^Buy/i.test(node.textContent.trim()) ? "buy" : "sell"));
+    if (intents.size) return intents.size === 1 ? intents.values().next().value ?? null : null;
+  }
+  return null;
+}
+
 export const processListings = () => {
-  const isNext = window.location.hostname.includes("next.backpack.tf");
-  const mode: "next" | "legacy" = isNext ? "next" : "legacy";
-
-  const listings = document.querySelectorAll(".listing");
-
-  listings.forEach((el) => {
-    const listingEl = el as HTMLElement;
-    if (listingEl.hasAttribute("data-bp-processed")) return;
-
-    let offerButtonEl: HTMLAnchorElement | null = null;
-    let currencies: Currencies | null = null;
-    let intent: string | null = null;
-
-    if (mode === "next") {
-      const actionsWrapper = listingEl.querySelector(
-        ".listing__details__actions",
-      );
-      offerButtonEl = actionsWrapper?.querySelector(
-        "a.listing__details__actions__action",
-      ) as HTMLAnchorElement;
-
-      const intentEl = listingEl.querySelector(
-        ".listing__details__header .text-sell, .listing__details__header .text-buy",
-      );
-      intent = intentEl?.classList.contains("text-sell") ? "sell" : "buy";
-
-      const priceEl = listingEl.querySelector(".item__price");
-
-      if (priceEl) {
-        const priceClone = priceEl.cloneNode(true) as HTMLElement;
-        priceClone.querySelector("svg")?.remove();
-        currencies = stringToCurrencies(priceClone.textContent?.trim() || "");
-      }
-
-      const headerLinkEl = listingEl.querySelector(
-        "a.listing__details__header",
-      );
-      if (headerLinkEl) {
-        // Clone so we can strip the buy/sell badge span without mutating the DOM.
-        const clone = headerLinkEl.cloneNode(true) as HTMLElement;
-        clone.querySelector(".text-sell, .text-buy")?.remove();
-        const rawName = clone.textContent?.replace(/\s+/g, " ").trim() || "";
-        if (rawName) {
-          (listingEl as any)._bp_item_name = rawName;
-        }
-      }
-
-      // Extract for_item (listing ID) from the classifieds href, e.g. /classifieds/440_16810958958
-      if (intent === "sell") {
-        const listingLinkEl = listingEl.querySelector(
-          "a.listing__details__header",
-        ) as HTMLAnchorElement | null;
-        const listingHref = listingLinkEl?.getAttribute("href") || "";
-        const forItemMatch = listingHref.match(/\/classifieds\/(\d+)_(\d+)$/);
-
-        if (forItemMatch) {
-          (listingEl as any)._bp_for_item =
-            `${forItemMatch[1]}_2_${forItemMatch[2]}`;
-        }
-      }
-    } else {
-      const itemEl = listingEl.querySelector(".item") as HTMLElement;
-      offerButtonEl = listingEl.querySelector(".listing-buttons")
-        ?.lastElementChild as HTMLAnchorElement;
-
-      if (itemEl) {
-        intent = itemEl.dataset.listing_intent || null;
-        currencies = stringToCurrencies(itemEl.dataset.listing_price);
-
-        // Debug: log first listing's item dataset so we can see what's available
-        if (!document.querySelector("[data-bp-processed]")) {
-          console.log(
-            "[tf2-trader] First listing item dataset:",
-            JSON.stringify(itemEl.dataset),
-          );
-          console.log(
-            "[tf2-trader] First listing item outerHTML (truncated):",
-            itemEl.outerHTML.substring(0, 500),
-          );
-        }
-
-        // Capture item name for both buy and sell — tradeoffer-new uses it
-        // to locate the item in the appropriate inventory.
-        // The .listing-title h5 text nodes give the full display name including
-        // quality/killstreak prefixes (e.g. "Strange Specialized Killstreak Back
-        // Scratcher"). We read only text nodes to exclude <small> sub-info like
-        // "Parts Attached". dataset.name only holds the base item name.
-        const h5El = listingEl.querySelector(".listing-title h5");
-        const h5Name = h5El
-          ? Array.from(h5El.childNodes)
-              .filter((n) => n.nodeType === Node.TEXT_NODE)
-              .map((n) => n.textContent?.trim())
-              .filter(Boolean)
-              .join(" ")
-              .trim()
-          : "";
-        const rawName =
-          h5Name ||
-          itemEl.dataset.item_name ||
-          itemEl.dataset.name ||
-          itemEl.title ||
-          listingEl
-            .querySelector(
-              ".item-name, [data-item_name], .listing-item-name, span.name",
-            )
-            ?.textContent?.trim() ||
-          "";
-
-        if (rawName) {
-          (listingEl as any)._bp_item_name = rawName;
-        }
+  const isNext = location.hostname === "next.backpack.tf";
+  for (const listing of document.querySelectorAll<HTMLElement>(".listing")) {
+    const current = listing.querySelector<HTMLAnchorElement>(".pdb-listing-draft");
+    const actions = listing.querySelector(isNext ? ".listing__details__actions" : ".listing-buttons");
+    const native = [...(actions ?? (isNext ? listing : null))?.querySelectorAll<HTMLAnchorElement>("a[href]:not(.pdb-listing-draft)") ?? []].find(link => {
+      const target = URL.parse(link.href);
+      return target?.origin === "https://steamcommunity.com" && /^\/tradeoffer\/new\/?$/.test(target.pathname);
+    });
+    const item = listing.querySelector<HTMLElement>(".item");
+    const header = listing.querySelector(isNext ? ".listing__details__header" : ".listing-title h5");
+    const intent = isNext ? nextOrderIntent(listing, header) : item?.dataset.listing_intent ?? null;
+    const title = header?.cloneNode(true) as HTMLElement | undefined;
+    title?.querySelectorAll(".text-sell, .text-buy, svg, small, .listing__details__actions, .pdb-listing-draft, a[href*='steamcommunity.com/tradeoffer/']").forEach(node => node.remove());
+    const name = (title?.textContent?.trim() || item?.dataset.item_name || item?.dataset.name || "").replace(/\s+/g, " ").replace(/\s+\(x\d+\)$/i, "");
+    const price = (isNext ? listing.querySelector(".item__price")?.textContent || item?.dataset.listing_price : item?.dataset.listing_price) ?? "";
+    const amounts = stringToCurrencies(price.trim());
+    const assets = new Set([...listing.querySelectorAll<HTMLAnchorElement>('a[href*="/classifieds/440_"]')]
+      .map(link => URL.parse(link.href)).filter(url => url?.origin === location.origin)
+      .map(url => /^\/classifieds\/440_(\d+)\/?$/.exec(url!.pathname)?.[1]).filter(Boolean));
+    if (!isNext && item?.dataset.id && /^\d+$/.test(item.dataset.id)) assets.add(item.dataset.id);
+    const url = native && amounts && (intent === "buy" || assets.size <= 1) && listingDraftURL(native.href, intent, name, amounts, assets.values().next().value);
+    if (!url) { current?.remove(); continue; }
+    url.searchParams.set("listing_prepare", "1");
+    if (current?.href === url.href && current.previousElementSibling === native) continue;
+    const link = current ?? document.createElement("a");
+    link.className = isNext ? "pdb-listing-draft listing__details__actions__action" : "pdb-listing-draft pdb-listing-draft-classic";
+    if (!isNext) {
+      const box = getComputedStyle(native);
+      if (native.offsetWidth && native.offsetHeight) {
+        link.style.setProperty("--pdb-draft-width", `${native.offsetWidth}px`);
+        link.style.setProperty("--pdb-draft-height", `${native.offsetHeight}px`);
+        link.style.setProperty("--pdb-draft-radius", box.borderRadius);
+        link.style.verticalAlign = box.verticalAlign;
       }
     }
-
-    const href = offerButtonEl?.href || offerButtonEl?.getAttribute("href");
-    if (!offerButtonEl || !href || href.startsWith("steam://") || !currencies) {
-      listingEl.setAttribute("data-bp-processed", "1");
-      return;
+    link.href = url.href;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.referrerPolicy = "origin";
+    link.title = "1 Click";
+    link.setAttribute("aria-label", "1 Click — prepare Steam offer without sending");
+    if (!link.firstChild) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      svg.setAttribute("aria-hidden", "true");
+      const bolt = document.createElementNS(svg.namespaceURI, "path");
+      bolt.setAttribute("d", "M8 1 4 9h3l-1 6 6-9H9l2-5z");
+      svg.append(bolt);
+      link.append(svg);
     }
-
-    try {
-      const url = new URL(href, window.location.origin);
-      url.searchParams.set("listing_intent", intent === "buy" ? "0" : "1");
-
-      if (currencies.keys)
-        url.searchParams.set(
-          "listing_currencies_keys",
-          currencies.keys.toString(),
-        );
-
-      if (currencies.metal)
-        url.searchParams.set(
-          "listing_currencies_metal",
-          currencies.metal.toString(),
-        );
-
-      // Embed item name for both buy and sell orders so steam-tradeoffer-new
-      // can locate the item in the correct inventory.
-      // Note: searchParams.set() handles encoding automatically — no manual
-      // encodeURIComponent needed (that would cause double-encoding).
-      const itemNameToEmbed = (listingEl as any)._bp_item_name as
-        | string
-        | undefined;
-      if (itemNameToEmbed) {
-        url.searchParams.set("listing_item_name", itemNameToEmbed);
-      }
-
-      const forItem = (listingEl as any)._bp_for_item as string | undefined;
-      if (forItem && intent === "sell") {
-        url.searchParams.set("for_item", forItem);
-      }
-
-      offerButtonEl.href = url.toString();
-    } catch (e) {
-    } finally {
-      listingEl.setAttribute("data-bp-processed", "1");
-    }
-  });
+    native.after(link);
+  }
 };

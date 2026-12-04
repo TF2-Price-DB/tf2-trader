@@ -23,6 +23,13 @@ export default defineContentScript({
   main() {
     window.addEventListener("message", async (e: MessageEvent) => {
       if (e.source !== window) return;
+      if (e.data?.type === "tf2trader_steam_effects_request" && location.origin === "https://steamcommunity.com" &&
+          typeof e.data.id === "string" && e.data.id.length <= 64) {
+        const id = e.data.id;
+        const result = await browser.runtime.sendMessage({ type: "pricedb_steam_effects" }).catch(() => null);
+        window.postMessage({ type: "tf2trader_steam_effects_response", id, result }, location.origin);
+        return;
+      }
       if (e.data?.type !== "tf2trader_settings_request") return;
 
       const id = e.data?.id as string | undefined;

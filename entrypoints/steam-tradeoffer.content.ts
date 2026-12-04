@@ -1,3 +1,4 @@
+import { activeTradeApp, tradeAssetFromId } from "@/utils/trade-parity";
 import "@/styles/steam-tradeoffer.css";
 import {
   addAttributes,
@@ -393,7 +394,8 @@ function initEnhancer(): void {
       }
 
       const metal = Object.keys(values).reduce(getMetal, [] as SteamItem[]);
-      return { items: getElementsForItems(metal), satisfied: valueMet() };
+      const items = getElementsForItems(metal);
+      return { items, satisfied: valueMet() && items.length === metal.length };
     }
 
     function getItems(
@@ -504,27 +506,19 @@ function initEnhancer(): void {
       isYou: boolean,
       User: any,
     ): string {
-      const inventory = isYou ? INVENTORY : PARTNER_INVENTORY;
       const apps: Record<string, string[]> = {};
       const items: Record<string, number> = {};
       let total = 0;
 
       for (const itemEl of itemsList) {
-        const split = itemEl
-          .getAttribute("id")!
-          .replace(/^item/, "")
-          .split("_");
-        const [appid, contextid, assetid] = split;
+        const identity = tradeAssetFromId(itemEl.id);
+        if (!identity) continue;
+        const [appid, , assetid] = identity;
         const img = itemEl.querySelector("img")?.getAttribute("src") || "";
         const borderColor = itemEl.style.borderColor;
         const effect = itemEl.getAttribute("data-effect") || "";
         const uncraft = itemEl.classList.contains("uncraft");
         const strange = itemEl.classList.contains("strange");
-        const item =
-          inventory[appid]?.rgContexts[contextid]?.inventory?.rgInventory[
-            assetid
-          ];
-        if (!item) return "";
         const key = `${img}\n${borderColor}\n${effect}\n${uncraft ? "1" : ""}\n${strange ? "1" : ""}`;
         items[key] = (items[key] || 0) + 1;
         if (!apps[appid]) apps[appid] = [];
@@ -660,17 +654,13 @@ function initEnhancer(): void {
     }
 
     function userChanged(inventoryTab: HTMLElement | null) {
-      if (!inventoryTab) return;
-      const inv = page.$inventory;
-      const isYou =
-        inventoryTab.getAttribute("id") === "inventory_select_your_inventory";
-      const match = (inv?.getAttribute("id") || "").match(/(\d+)_(\d+)$/);
-      const appid =
-        match?.[1] ||
-        (() => {
-          const src = page.$appSelectImg?.getAttribute("src") || "";
-          return src.match(/public\/images\/apps\/(\d+)/)?.[1] || "";
-        })();
+      const isYou = inventoryTab?.id !== "inventory_select_their_inventory";
+      const appid = activeTradeApp(
+        page.$inventory?.id ?? "",
+        page.$appSelectImg?.src ?? "",
+        page.$appSelectOptions.map(option => /^appselect_option_(?:you|them)_(\d+)_\d+$/.exec(option.id)?.[1]).filter((app): app is string => Boolean(app)),
+        urlParams.for_item ?? "",
+      );
       updateDisplay(isYou, appid);
     }
 
@@ -781,6 +771,10 @@ function initEnhancer(): void {
     );
     if (!canModify) return null;
     const { items, satisfied } = collectItems(mode, amount, index, isYou);
+    if (mode === "METAL" && !satisfied) {
+      alert("Cannot make the exact metal amount with the loaded inventory.");
+      return false;
+    }
     tradeOfferWindow.addItemsByElements(items);
     return satisfied;
   }
@@ -924,7 +918,8 @@ function initEnhancer(): void {
     if (isSelling) forceInventory("440", "2");
   }
 
-  if (urlParams.for_item !== undefined) {
+  if (urlParams.for_item !== undefined && urlParams.listing_intent === undefined &&
+      !urlParams.listing_currencies_keys && !urlParams.listing_currencies_metal) {
     const [appid, contextid, assetid] = urlParams.for_item.split("_");
     TRADE_STATUS.them.assets.push({ appid, contextid, assetid, amount: 1 });
     W.RefreshTradeStatus(TRADE_STATUS, true);
@@ -1347,6 +1342,8 @@ function initEnhancer(): void {
   };
 
   // Initial state
+  tradeOfferWindow.summarize(true);
+  tradeOfferWindow.summarize(false);
   tradeOfferWindow.userChanged(page.$activeInventoryTab);
   if (getStored(stored.id_visible) === "1" && page.fields.$ids)
     page.fields.$ids.style.display = "";

@@ -9,5 +9,10 @@ export default defineContentScript({
     if (!settings.sites.backpackClassifieds) return;
 
     processListings();
+    let timer: ReturnType<typeof setTimeout>;
+    new MutationObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(processListings, 100);
+    }).observe(document.body, { childList: true, subtree: true });
   },
 });

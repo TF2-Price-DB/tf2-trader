@@ -19,6 +19,9 @@ export const DEFAULT_SETTINGS: Settings = {
     marketplace: true,
     scrapTf: true,
     stnTrading: true,
+    crateTf: true,
+    spellOverlay: true,
+    itemComparisons: true,
   },
   autobot: {
     enabled: false,

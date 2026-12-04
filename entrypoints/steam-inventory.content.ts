@@ -1,11 +1,10 @@
+import { crateReferralURL, steamCrateSeries } from "@/utils/parity/crate-referral.js";
 import "@/styles/steam-inventory.css";
 import { addAttributesToElement, getItemAttributes, buildSku, getDefindexFromDesc } from "@/utils/inventory";
 import { fetchPricedbSearch } from "@/utils/pricedb-ipc";
 import { getSettingsFromBridge } from "@/utils/settings-bridge";
 
-// Page-lifetime cache: baseSku → resolved full SKU (avoids repeated network
-// calls when the user clicks the same crate type multiple times).
-const resolvedCrateSkus = new Map<string, string>();
+const resolvedCrateSkus = new Map<string, { sku: string; exactCrateSku?: string }>();
 
 let autobotEnabled = false;
 
@@ -48,30 +47,20 @@ const injectPricedbButton = async (assetId: string) => {
     );
     console.log("[tf2-trader] item:", asset.description?.market_hash_name, "isCrate:", isCrate, "series:", attrs.series, "typeTag:", typeTag);
 
-    let sku = buildSku(defindex, attrs);
+    const series = steamCrateSeries(asset.description);
+    let sku = buildSku(defindex, { ...attrs, series: series ? Number(series) : undefined });
+    let crateURL = crateReferralURL(sku);
 
-    // For crates where the series number wasn't found in tags or the item name,
-    // fall back to the same name-search used by the trade-screen value panel.
-    // fetchPricedbSearch goes through the inventory bridge → background pricedb_search,
-    // which only resolves when PriceDB returns exactly one result — so the returned
-    // SKU (e.g. "5849;6;c102") is unambiguous.
-    if (isCrate && attrs.series === undefined) {
-      const cachedFull = resolvedCrateSkus.get(sku);
-      if (cachedFull) {
-        sku = cachedFull;
-      } else {
-        const rawName = (asset.description?.market_hash_name ?? asset.description?.name ?? "") as string;
-        const itemName = rawName.replace(/\bSeries\s+(?=#\d)/i, "");
-        console.log("[tf2-trader] crate SKU search:", { baseSku: sku, rawName, itemName });
-
-        if (itemName) {
-          const found = await fetchPricedbSearch(itemName);
-          console.log("[tf2-trader] crate SKU result:", found);
-          if (found?.sku) {
-            resolvedCrateSkus.set(sku, found.sku);
-            sku = found.sku;
-          }
+    if (isCrate && !series) {
+      const itemName = (asset.description?.market_hash_name ?? asset.description?.name ?? "") as string;
+      const cacheKey = `${sku}:${itemName}`;
+      const found = itemName && (resolvedCrateSkus.get(cacheKey) ?? await fetchPricedbSearch(itemName));
+      if (found) {
+        resolvedCrateSkus.set(cacheKey, found);
+        if (found.exactCrateSku?.split(";").filter(part => !/^c\d/.test(part)).join(";") === sku) {
+          crateURL = crateReferralURL(found.exactCrateSku);
         }
+        if (crateURL && found.exactCrateSku) sku = found.exactCrateSku;
       }
 
       // The await above yields the event loop. If the user has since clicked a
@@ -91,21 +80,23 @@ const injectPricedbButton = async (assetId: string) => {
     const container = document.createElement("div");
     container.id = "pricedb-btn";
     container.setAttribute("data-asset", assetId);
-    container.style.cssText = "margin-bottom:10px;width:100%;";
+    container.className = "pdb-item-actions";
 
     const pricedbLink = document.createElement("a");
     pricedbLink.href = `https://pricedb.io/item/${encodeURIComponent(sku)}`;
     pricedbLink.target = "_blank";
     pricedbLink.textContent = "Check prices on PriceDB.io";
-    pricedbLink.style.cssText = "color:yellow;display:block;";
+    pricedbLink.className = "pdb-item-price";
+    pricedbLink.rel = "noopener noreferrer";
     container.appendChild(pricedbLink);
 
-    if (isCrate) {
+    if (crateURL) {
       const crateLink = document.createElement("a");
-      crateLink.href = `http://crate.tf/item/${encodeURIComponent(sku)}`;
+      crateLink.href = crateURL;
+      crateLink.rel = "noopener noreferrer sponsored";
       crateLink.target = "_blank";
-      crateLink.textContent = "View on Crate.tf";
-      crateLink.style.cssText = "color:#67C1F5;display:block;margin-top:3px;";
+      crateLink.textContent = "View on Crate.tf (affiliate link)";
+      crateLink.className = "pdb-item-price";
       container.appendChild(crateLink);
     }
 
@@ -113,10 +104,7 @@ const injectPricedbButton = async (assetId: string) => {
       const autobotBtn = document.createElement("button");
       autobotBtn.textContent = "Copy !add";
       autobotBtn.title = `!add sku=${sku}`;
-      autobotBtn.style.cssText =
-        "background:#1a3a1a;border:1px solid #67d45e;color:#67d45e;" +
-        "padding:4px 10px;border-radius:4px;cursor:pointer;font-size:13px;" +
-        "display:block;margin-top:6px;";
+      autobotBtn.className = "pdb-item-price";
       autobotBtn.addEventListener("click", () => {
         navigator.clipboard.writeText(`!add sku=${sku}`);
         autobotBtn.textContent = "Copied!";
@@ -125,17 +113,7 @@ const injectPricedbButton = async (assetId: string) => {
       container.appendChild(autobotBtn);
     }
 
-    const descBlock = activePanel.querySelector<HTMLElement>(
-      ".item_desc_description, .item_desc_description_block",
-    );
-    const wikiLink = activePanel.querySelector<HTMLAnchorElement>(
-      'a[href*="itemredirect.php"]',
-    );
-    if (descBlock?.parentElement) {
-      descBlock.parentElement.insertBefore(container, descBlock);
-    } else if (wikiLink?.parentElement) {
-      wikiLink.parentElement.insertBefore(container, wikiLink);
-    }
+    activePanel.append(container);
   } finally {
     inProgressAssets.delete(assetId);
   }
@@ -241,7 +219,7 @@ export default defineContentScript({
 
     if (inventoryContainer) {
       let setupDone = false;
-      const observer = new MutationObserver(() => {
+      const initialize = () => {
         if (setupDone) return;
         const win = window as any;
         const userSteamId = win.UserYou?.strSteamId;
@@ -261,9 +239,10 @@ export default defineContentScript({
           processInventory();
           observeItemSelection();
         }
-      });
-
+      };
+      const observer = new MutationObserver(initialize);
       observer.observe(inventoryContainer, { childList: true, subtree: true });
+      initialize();
     }
   },
 });

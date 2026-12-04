@@ -1,6 +1,5 @@
 import { processListings } from "@/utils/backpack";
 import { debounce } from "@/utils";
-import { createPricedbGraphIframe } from "@/utils/graph";
 import { getSettings } from "@/utils/settings";
 import { TAG_TO_QUALITY } from "@/utils/data";
 
@@ -42,33 +41,6 @@ export default defineContentScript({
       } catch (e) {
         console.error("Failed to parse Marketplace.tf URL", e);
         return null;
-      }
-    }
-
-    function insertGraph() {
-      if (document.getElementById("pricedb-graph-wrapper")) return;
-
-      const sku = getSkuFromMarketplaceLink();
-
-      if (!sku) {
-        console.warn("[pricedb-graph] Could not find SKU on this page.");
-        return;
-      }
-
-      const wrapper = document.createElement("div");
-      wrapper.id = "pricedb-graph-wrapper";
-      wrapper.style.cssText = "margin:20px 0;background:#1b1b1b;border:1px solid #222;border-radius:4px;";
-      wrapper.appendChild(createPricedbGraphIframe(sku));
-
-      const nativeGraphSection = document.querySelector(
-        ".guttered:has(.stats-graph)",
-      );
-
-      if (nativeGraphSection) {
-        nativeGraphSection.before(wrapper);
-      } else {
-        const fallbackHeader = document.querySelector("h2");
-        fallbackHeader?.before(wrapper);
       }
     }
 
@@ -143,7 +115,6 @@ export default defineContentScript({
     });
 
     moveClassifiedsToTop();
-    insertGraph();
     processListings();
     tryInsertAutobotButton();
   },

@@ -32,6 +32,11 @@ export default defineContentScript({
         url: "https://rep.tf/%steamid%",
         className: "rep_btn",
       },
+      {
+        title: "View %personaname%'s everyday.tf inventory",
+        url: "https://everyday.tf/inventory/%steamid%",
+        className: "everyday_btn",
+      },
     ];
 
     function resolveBanner(
@@ -153,31 +158,18 @@ export default defineContentScript({
 
       if (match) {
         const [, steamid, personaname] = match;
-        const html = buildButtonsHtml(steamid, personaname);
-        reportButtonEl.insertAdjacentHTML("beforebegin", html);
+        for (const button of [...BUTTON_CONFIGS].reverse()) {
+          const link = document.createElement("a");
+          link.href = button.url.replace("%steamid%", steamid);
+          link.title = button.title.replace("%personaname%", () => personaname);
+          link.setAttribute("aria-label", link.title);
+          link.classList.add(button.className, "btn_grey_grey", "btn_small", "btn_user_link");
+          link.textContent = button.className === "everyday_btn" ? "ET" : "\u00a0";
+          reportButtonEl.before(link);
+        }
       }
 
       reportButtonEl.remove();
-    }
-
-    function buildButtonsHtml(steamid: string, personaname: string): string {
-      const replace = (str: string) =>
-        str.replace("%personaname%", personaname).replace("%steamid%", steamid);
-
-      return [...BUTTON_CONFIGS]
-        .reverse()
-        .map((btn) => {
-          const href = replace(btn.url);
-          const title = replace(btn.title);
-          const classes = [
-            btn.className,
-            "btn_grey_grey",
-            "btn_small",
-            "btn_user_link",
-          ].join(" ");
-          return `<a href="${href}" title="${title}" class="${classes}">&nbsp;</a>`;
-        })
-        .join("");
     }
 
     const SORT_PRIORITIES = {

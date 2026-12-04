@@ -53,7 +53,7 @@ export async function fetchPricedbPrice(
  */
 export async function fetchPricedbSearch(
   query: string,
-): Promise<{ keys: number; metal: number; sku: string } | null> {
+): Promise<{ keys: number; metal: number; sku: string; exactCrateSku?: string } | null> {
   return new Promise((resolve) => {
     const id = Math.random().toString(36).slice(2);
     const timer = setTimeout(() => {

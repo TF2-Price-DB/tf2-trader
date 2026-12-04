@@ -1,4 +1,21 @@
+import { crateReferralURL } from "@/utils/parity/crate-referral.js";
+import { createEffectCache } from "@/utils/parity/steam-items-effects.js";
+import { priceDBSearchURL } from "@/utils/address-search";
+
 export default defineBackground(() => {
+  const effectCacheKey = "pdbSteamEffectsV1";
+  const getSteamEffects = createEffectCache({
+    load: async () => (await browser.storage.local.get(effectCacheKey))[effectCacheKey],
+    save: (value: unknown) => browser.storage.local.set({ [effectCacheKey]: value }),
+  });
+  browser.omnibox?.setDefaultSuggestion({ description: "Search TF2 item prices on PriceDB" });
+  browser.omnibox?.onInputEntered.addListener((text, disposition) => {
+    const url = priceDBSearchURL(text);
+    const navigation = disposition === "currentTab" ? browser.tabs.update({ url })
+      : browser.tabs.create({ url, active: disposition !== "newBackgroundTab" });
+    void navigation.catch(() => {});
+  });
+
   // Proxy PriceDB requests from content scripts running in world:MAIN.
   // Those scripts are subject to the host page's CSP and cannot fetch
   // external URLs directly; the background service worker is not.
@@ -14,6 +31,11 @@ export default defineBackground(() => {
       sendResponse: (r: unknown) => void,
     ) => {
       const msg = message as { type?: string; sku?: string; query?: string; baseSku?: string };
+
+      if (msg?.type === "pricedb_steam_effects") {
+        void getSteamEffects().then(sendResponse, () => sendResponse(null));
+        return true;
+      }
 
       if (msg?.type === "pricedb_fetch" && msg.sku) {
         fetch(`https://pricedb.io/api/item/${encodeURIComponent(msg.sku)}`)
@@ -48,11 +70,15 @@ export default defineBackground(() => {
             // Fall back to the first result if none has one.
             const withSeries = results.find((r: any) => typeof r.sku === "string" && /;c\d+/.test(r.sku));
             const item = withSeries ?? results[0];
+            const normalize = (name: string) => name.replace(/\bSeries\s+(?=#\d)/i, "").trim().toLowerCase();
+            const exact = results.filter(r => typeof r?.name === "string" && normalize(r.name) === normalize(q));
+            const exactCrateSku = data?.data?.hasMore === false && exact.length === 1 && crateReferralURL(exact[0].sku)
+              ? exact[0].sku as string : undefined;
             const price = item.sell ?? item.buy ?? {};
             const keys = typeof price?.keys === "number" ? price.keys : 0;
             const metal = typeof price?.metal === "number" ? price.metal : 0;
             sendResponse(
-              keys === 0 && metal === 0 ? null : { keys, metal, sku: item.sku },
+              keys === 0 && metal === 0 ? null : { keys, metal, sku: item.sku, exactCrateSku },
             );
           })
           .catch(() => sendResponse(null));

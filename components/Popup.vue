@@ -18,7 +18,7 @@ defineProps({
     <a href="https://pricedb.io/discord" target="_blank">Join the Discord</a>
     <br /><br />
     <a
-      href="https://steamcommunity.com/tradeoffer/new/?partner=293059984&token=0-l_idZR"
+      href="https://steamcommunity.com/tradeoffer/new/?partner=123635940&token=OdgYhNck"
       target="_blank"
       >Support the Developer</a
     >

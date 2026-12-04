@@ -25,6 +25,9 @@ const SITE_LABELS: Record<SiteKey, string> = {
   marketplace: "Marketplace.tf",
   scrapTf: "Scrap.tf",
   stnTrading: "STN Trading",
+  crateTf: "Crate.tf PriceDB links",
+  spellOverlay: "Backpack.tf and everyday.tf spells",
+  itemComparisons: "Item marketplace comparisons",
 };
 
 const AUTOBOT_SITE_LABELS: Record<AutobotSiteKey, string> = {

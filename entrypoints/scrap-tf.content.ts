@@ -1,3 +1,4 @@
+import { crateReferralURL } from "@/utils/parity/crate-referral.js";
 import { getEffectID } from "@/utils";
 import { getSettings } from "@/utils/settings";
 
@@ -93,6 +94,16 @@ export default defineContentScript({
       option.onmouseleave = () => (option.style.background = "");
 
       menu.appendChild(option);
+      const crateURL = crateReferralURL(sku);
+      if (crateURL) {
+        const crate = option.cloneNode() as HTMLAnchorElement;
+        crate.href = crateURL;
+        crate.rel = "noopener noreferrer sponsored";
+        crate.textContent = "View on Crate.tf (affiliate link)";
+        crate.onmouseenter = () => (crate.style.background = "#1b1b1b");
+        crate.onmouseleave = () => (crate.style.background = "");
+        menu.appendChild(crate);
+      }
       document.body.appendChild(menu);
 
       const rect = menu.getBoundingClientRect();
