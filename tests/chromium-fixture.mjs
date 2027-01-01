@@ -3,8 +3,17 @@ import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { build } from 'esbuild';
+
+export async function crateFixtureSource() {
+  const { outputFiles } = await build({
+    entryPoints: [fileURLToPath(new URL('../utils/parity/crate-referral.js', import.meta.url))],
+    bundle: true, format: 'iife', globalName: 'CrateFixture', write: false,
+  });
+  return outputFiles[0].text + '\nconst { crateItemURL, steamCrateSeries } = CrateFixture;';
+}
 
 export async function runFixture(fixture, filename = 'offers.html') {
   const folder = await mkdtemp(join(tmpdir(), 'pricedb-test-'));

@@ -1,8 +1,12 @@
-export function crateReferralURL(sku) {
+import { toCrateTfItemUrl } from "@cratetf/item-url-codec";
+
+export function crateItemURL(sku) {
   if (typeof sku !== 'string' || !/^\d{1,8};\d{1,2}(?:;[a-z0-9-]+){1,12}$/.test(sku)) return;
   const series = sku.split(';').slice(2).filter(part => /^c\d/.test(part));
   if (series.length !== 1 || !/^c[1-9]\d{0,7}$/.test(series[0])) return;
-  return `https://crate.tf/item/${sku}?r=bliss&utm_source=pricedb&utm_medium=referral&utm_campaign=item_links`;
+  const url = new URL(toCrateTfItemUrl(sku));
+  url.searchParams.set("r", "bliss");
+  return url.href;
 }
 
 export function steamCrateSeries(item) {

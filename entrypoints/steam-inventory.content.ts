@@ -1,4 +1,4 @@
-import { crateReferralURL, steamCrateSeries } from "@/utils/parity/crate-referral.js";
+import { crateItemURL, steamCrateSeries } from "@/utils/parity/crate-referral.js";
 import "@/styles/steam-inventory.css";
 import { addAttributesToElement, getItemAttributes, buildSku, getDefindexFromDesc } from "@/utils/inventory";
 import { fetchPricedbSearch } from "@/utils/pricedb-ipc";
@@ -49,7 +49,7 @@ const injectPricedbButton = async (assetId: string) => {
 
     const series = steamCrateSeries(asset.description);
     let sku = buildSku(defindex, { ...attrs, series: series ? Number(series) : undefined });
-    let crateURL = crateReferralURL(sku);
+    let crateURL = crateItemURL(sku);
 
     if (isCrate && !series) {
       const itemName = (asset.description?.market_hash_name ?? asset.description?.name ?? "") as string;
@@ -58,7 +58,7 @@ const injectPricedbButton = async (assetId: string) => {
       if (found) {
         resolvedCrateSkus.set(cacheKey, found);
         if (found.exactCrateSku?.split(";").filter(part => !/^c\d/.test(part)).join(";") === sku) {
-          crateURL = crateReferralURL(found.exactCrateSku);
+          crateURL = crateItemURL(found.exactCrateSku);
         }
         if (crateURL && found.exactCrateSku) sku = found.exactCrateSku;
       }

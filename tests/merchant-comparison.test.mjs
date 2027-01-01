@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { runFixture } from './chromium-fixture.mjs';
+import { crateFixtureSource, runFixture } from './chromium-fixture.mjs';
 import { fixtureSiteIcons } from './site-icons-fixture.mjs';
 
 const paths = (await readFile(new URL('../utils/parity/merchant-icon-paths.js', import.meta.url), 'utf8')).replace('export const', 'const');
-const crateReferral = (await readFile(new URL('../utils/parity/crate-referral.js', import.meta.url), 'utf8')).replaceAll('export function', 'function');
+const crateSource = await crateFixtureSource();
 const scripts = await Promise.all(['backpack-tools-runtime', 'merchant-comparison'].map(name =>
   readFile(new URL(`../utils/parity/${name}.js`, import.meta.url), 'utf8').catch(e => { if (e.code !== 'ENOENT') throw e; return ''; })));
 const css = await readFile(new URL('../styles/merchant-comparison.css', import.meta.url), 'utf8')
@@ -30,7 +30,7 @@ function fixture(url, markup, exercise, response = 'throw new Error("Unexpected 
     const links = (root = document) => [...root.querySelectorAll('.pdb-merchant-icon:not(.pdb-merchant-fallback)')].map(a => a.href);
     const requests = [];
     window.fetch = async (url, options) => { requests.push([String(url), options.credentials]); ${response} };
-    const crate = ${JSON.stringify(paths + "\n" + crateReferral)};
+    const crate = ${JSON.stringify(paths + "\n" + crateSource)};
     const icons = ${JSON.stringify(fixtureSiteIcons)};
     for (const source of ${JSON.stringify(scripts.map(source => source.replace('export {};', ''))).replaceAll('<', '\\u003c')}) {
       new Function('location', 'siteIcons', crate + '\\n' + source.replace(/^import .*(?:crate-referral|site-icons|merchant-icon-paths).*$/gm, ''))({get href() {return route.href;}, get origin() {return route.origin;}, get pathname() {return route.pathname;}}, icons);
@@ -318,19 +318,21 @@ test('an exact crate SKU gets a disclosed Crate.tf affiliate button without wait
   const result = await fixture('https://backpack.tf/stats/Unique/Crate/Tradable/Craftable/72', `
     <a class="price-box" href="https://marketplace.tf/partneritem?sku=5708%3B6%3Bc72">Partner</a>`, `
     const link = document.querySelector('a[href^="https://crate.tf/"]');
-    report({href: link?.href ?? null, sponsored: link?.relList.contains('sponsored') ?? false, requests});`);
+    report({href: link?.href ?? null, label: link?.getAttribute('aria-label'), sponsored: link?.relList.contains('sponsored') ?? false, requests});`);
   assert.deepEqual(result, {
-    href: 'https://crate.tf/item/5708;6;c72?r=bliss&utm_source=pricedb&utm_medium=referral&utm_campaign=item_links',
+    href: 'https://crate.tf/item/5708-6-c72?r=bliss',
+    label: 'Crate.tf (affiliate link)',
     sponsored: true, requests: [],
   });
 });
 
 
-test('crate referral keeps modifiers and rejects missing or conflicting series', async () => {
-  const { crateReferralURL } = await import('../utils/parity/crate-referral.js');
-  assert.equal(crateReferralURL('5708;6;uncraftable;c72'), 'https://crate.tf/item/5708;6;uncraftable;c72?r=bliss&utm_source=pricedb&utm_medium=referral&utm_campaign=item_links');
+test('crate URL keeps modifiers and rejects missing or conflicting series', async () => {
+  const { crateItemURL } = await import('../utils/parity/crate-referral.js');
+  assert.equal(crateItemURL('5627;6;c51'), 'https://crate.tf/item/5627-6-c51?r=bliss');
+  assert.equal(crateItemURL('5708;6;uncraftable;kt-2;c72'), 'https://crate.tf/item/5708-6-uncraftable-kt-2-c72?r=bliss');
   for (const sku of ['5021;6', '5708;6;uncraftable', '5708;6;c72;c73', '5708;6;c72?ref=other', '5708;6;c0']) {
-    assert.equal(crateReferralURL(sku), undefined, sku);
+    assert.equal(crateItemURL(sku), undefined, sku);
   }
 });
 
@@ -376,7 +378,7 @@ const mayflowerPrice = 'https://pricedb.io/item/5849%3B6%3Bc102';
 
 test('Next stats inserts the case actions inside Item Information without external price anchors', async () => {
   const result = await fixture(mayflowerStats, `<main id="content"><section><header class="card__header__title">Item Information</header><div class="card__body" id="itemInfo"><strong>Mayflower Cosmetic Case #102</strong><button>View SCM</button></div></section></main>`, `
-    report({price: itemInfo.querySelector('.pdb-merchant-fallback')?.href, crate: links(itemInfo).some(url => url.startsWith('https://crate.tf/item/5849;6;c102?'))});`);
+    report({price: itemInfo.querySelector('.pdb-merchant-fallback')?.href, crate: links(itemInfo).some(url => url.startsWith('https://crate.tf/item/5849-6-c102?r=bliss'))});`);
   assert.deepEqual(result, {price: mayflowerPrice, crate: true});
 });
 
@@ -384,7 +386,7 @@ test('Next profile mounts inside a floating item panel without an ARIA tooltip o
   const result = await fixture('https://next.backpack.tf/profiles/123', `<button class="item" id="tile">#102</button><div id="portal"></div>`, `
     tile.dispatchEvent(new MouseEvent('mouseover', {bubbles:true}));
     portal.innerHTML = '<div id="tip"><strong>Mayflower Cosmetic Case #102</strong><div>Level 1 Supply Crate</div><button>Aggs</button><footer>On Click: View Item History</footer></div>';
-    await wait(); report({price: tip.querySelector('.pdb-merchant-fallback')?.href, crate: links(tip).some(url => url.startsWith('https://crate.tf/item/5849;6;c102?'))});`);
+    await wait(); report({price: tip.querySelector('.pdb-merchant-fallback')?.href, crate: links(tip).some(url => url.startsWith('https://crate.tf/item/5849-6-c102?r=bliss'))});`);
   assert.deepEqual(result, {price: mayflowerPrice, crate: true});
 });
 
@@ -424,3 +426,32 @@ test('Next stats recognizes plain-text card headings and resolves an exact case 
     return new Response('<link rel="canonical" href="https://pricedb.io/item/5981;6;c153"><a href="https://merchant.tf/trade/haunted-hoard-case-series-153">Merchant</a>',{headers:{'Content-Type':'text/html'}});`);
   assert.deepEqual(result, {price:'https://pricedb.io/item/5981%3B6%3Bc153', exact:true});
 });
+
+for (const [host, route, markup] of [
+  ['Steam Market', `${market}Ghoulish%20Gains%20Case%20%23137`, '<h2>Ghoulish Gains Case #137</h2>'],
+  ['Backpack Classic stats', 'https://backpack.tf/stats/Unique/Ghoulish%20Gains%20Case/Tradable/Craftable/137',
+    `<header class="stats-header"><a class="price-box" href="${market}Ghoulish%20Gains%20Case%20%23137">Steam</a></header>`],
+]) {
+  for (const series of [137, 138]) {
+    test(`${host} ${series === 137 ? 'links the exact series even if the merchant page is unavailable' : 'omits a conflicting series'}`, async () => {
+      const result = await fixture(route, markup, `await wait(500); report(links().filter(url => new URL(url).hostname === 'crate.tf'));`, `
+        if (String(url) === 'https://sku.pricedb.io/api/name/Ghoulish%20Gains%20Case%20%23137') {
+          return Response.json({success:true,data:{name:'Ghoulish Gains Case #137',sku:'5939;6;c${series}'}});
+        }
+        return new Response(null,{status:404});`);
+      assert.deepEqual(result, series === 137 ? ['https://crate.tf/item/5939-6-c137?r=bliss'] : []);
+    });
+  }
+}
+
+for (const [host, route, markup, activate] of [
+  ['Marketplace.TF', `${marketplace}5939%3B6%3Bc137`, '<a id="btnBackpackTFStats">BackpackTF</a>', ''],
+  ['Scrap.TF', scrap, '<div id="tile" class="item hoverable" data-sku="5939;6;c137"></div>',
+    'tile.dispatchEvent(new MouseEvent("mouseover", {bubbles:true})); await wait();'],
+]) {
+  test(`${host} links an exact crate SKU without a lookup`, async () => {
+    const result = await fixture(route, markup, `${activate}
+      report({crate:links().filter(url => new URL(url).hostname === 'crate.tf'), requests});`);
+    assert.deepEqual(result, {crate:['https://crate.tf/item/5939-6-c137?r=bliss'], requests:[]});
+  });
+}
